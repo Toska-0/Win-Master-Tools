@@ -129,10 +129,11 @@ public static class Win11GamingPower
         try
         {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            int oemCp = System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage;
             var psi = new ProcessStartInfo("powercfg.exe", args)
             {
                 RedirectStandardOutput = true,
-                StandardOutputEncoding = Encoding.GetEncoding(866),
+                StandardOutputEncoding = Encoding.GetEncoding(oemCp),
                 UseShellExecute = false,
                 CreateNoWindow = true
             };

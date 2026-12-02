@@ -158,7 +158,7 @@ public static class SandboxWslManager
         try
         {
             string script = $"select vdisk file=\"{targetVhdx}\"\r\nattach vdisk readonly\r\ncompact vdisk\r\ndetach vdisk\r\nexit\r\n";
-            File.WriteAllText(scriptPath, script, Encoding.ASCII);
+            File.WriteAllText(scriptPath, script, Encoding.Unicode);
 
             Console.WriteLine(L.T("  Сжатие через diskpart (это может занять 1-2 минуты)...", "  Compacting via diskpart (may take 1-2 minutes)..."));
             using var dp = Process.Start(new ProcessStartInfo("diskpart.exe", $"/s \"{scriptPath}\"") { UseShellExecute = false });

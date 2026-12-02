@@ -4,9 +4,28 @@ using System.Text.Json.Serialization;
 
 namespace Win11Master;
 
+public enum AppTheme
+{
+    Cyan,
+    Emerald,
+    Amber,
+    Purple,
+    Crimson,
+    Monochrome
+}
+
+public enum NavigationMode
+{
+    Arrows,
+    Numbers
+}
+
 public sealed class MasterSettings
 {
     public string Language { get; set; } = "ru";
+    public AppTheme Theme { get; set; } = AppTheme.Cyan;
+    public NavigationMode Navigation { get; set; } = NavigationMode.Arrows;
+    public bool ShowKeyHints { get; set; } = true;
     public bool AutoCheckAppUpdates { get; set; } = true;
     public Dictionary<string, string> VirusFeedEtags { get; set; } = new();
     public DateTime? LastVirusDbUpdateUtc { get; set; }
@@ -20,7 +39,7 @@ internal partial class MasterJsonContext : JsonSerializerContext
 
 public static class AppConfig
 {
-    public const string CurrentVersion = "1.6.0";
+    public const string CurrentVersion = "1.6.1";
     public const string GitHubOwner = "Toska-0";
     public const string GitHubRepo = "Win-Master-Tools";
     public const string AppDisplayName = "Win Master Tools";

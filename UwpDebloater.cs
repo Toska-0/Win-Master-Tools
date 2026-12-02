@@ -33,7 +33,7 @@ public static class UwpDebloater
     public static void Run(bool isAdmin)
     {
         UiHelpers.DrawHeader(
-            L.T("УДАЛЕНИЕ ВСТРОЕННОГО СОФТА [Только для Windows 11]", "APPX / UWP DEBLOATER [Windows 11 Only]"),
+            L.T("УДАЛЕНИЕ ВСТРОЕННОГО СОФТА (APPX / UWP)", "APPX / UWP DEBLOATER"),
             L.T("Загрузка списка UWP-приложений...", "Loading UWP apps list..."),
             isAdmin);
 
@@ -51,7 +51,7 @@ public static class UwpDebloater
         while (true)
         {
             UiHelpers.DrawHeader(
-                L.T("УДАЛЕНИЕ ВСТРОЕННОГО СОФТА [Только для Windows 11]", "APPX / UWP DEBLOATER [Windows 11 Only]"),
+                L.T("УДАЛЕНИЕ ВСТРОЕННОГО СОФТА (APPX / UWP)", "APPX / UWP DEBLOATER"),
                 L.T($"Найдено приложений: {apps.Count}", $"Found apps: {apps.Count}"),
                 isAdmin);
 
@@ -91,14 +91,16 @@ public static class UwpDebloater
             int selCount = apps.Count(a => a.Selected);
             Console.ForegroundColor = ConsoleColor.DarkGray;
             Console.WriteLine(L.T(
-                $"\n  Выбрано: {selCount}  |  [↑/↓] Выбор  [Пробел] Отметить  [Enter] Удалить выбранные  [Esc] Назад",
-                $"\n  Selected: {selCount}  |  [↑/↓] Move   [Space] Mark      [Enter] Remove selected    [Esc] Back"));
+                $"\n  Выбрано: {selCount}  |  [↑/↓] Выбор  [Пробел] Отметить  [A] Все  [N] Снять  [Enter] Удалить  [Esc] Назад",
+                $"\n  Selected: {selCount}  |  [↑/↓] Move   [Space] Mark      [A] All  [N] None   [Enter] Remove   [Esc] Back"));
             Console.ResetColor();
 
             var key = Console.ReadKey(intercept: true).Key;
             if (key == ConsoleKey.UpArrow) cursor = (cursor - 1 + apps.Count) % apps.Count;
             else if (key == ConsoleKey.DownArrow) cursor = (cursor + 1) % apps.Count;
             else if (key == ConsoleKey.Spacebar) apps[cursor].Selected = !apps[cursor].Selected;
+            else if (key == ConsoleKey.A) { foreach (var a in apps) a.Selected = true; }
+            else if (key == ConsoleKey.N) { foreach (var a in apps) a.Selected = false; }
             else if (key == ConsoleKey.Escape) return;
             else if (key == ConsoleKey.Enter)
             {
@@ -171,11 +173,15 @@ public static class UwpDebloater
                     CreateNoWindow = true
                 };
                 using var proc = Process.Start(psi);
+                string err = proc?.StandardError.ReadToEnd() ?? "";
                 proc?.WaitForExit(15000);
                 if (proc?.ExitCode == 0)
                     UiHelpers.WriteColored(L.T("Удалено\n", "Removed\n"), ConsoleColor.Green);
                 else
-                    UiHelpers.WriteColored(L.T("Не удалось\n", "Failed\n"), ConsoleColor.Yellow);
+                {
+                    string shortErr = err.Split('\n').FirstOrDefault(l => !string.IsNullOrWhiteSpace(l))?.Trim() ?? "";
+                    UiHelpers.WriteColored(L.T($"Не удалось {(shortErr.Length > 0 ? $"({shortErr})" : "")}\n", $"Failed {(shortErr.Length > 0 ? $"({shortErr})" : "")}\n"), ConsoleColor.Yellow);
+                }
             }
             catch
             {

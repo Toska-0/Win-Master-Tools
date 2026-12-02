@@ -12,6 +12,26 @@ public static class UiHelpers
         return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
+    public static ConsoleColor AccentColor => AppConfig.Current.Theme switch
+    {
+        AppTheme.Emerald => ConsoleColor.Green,
+        AppTheme.Amber => ConsoleColor.Yellow,
+        AppTheme.Purple => ConsoleColor.Magenta,
+        AppTheme.Crimson => ConsoleColor.Red,
+        AppTheme.Monochrome => ConsoleColor.White,
+        _ => ConsoleColor.Cyan
+    };
+
+    public static ConsoleColor AccentDimColor => AppConfig.Current.Theme switch
+    {
+        AppTheme.Emerald => ConsoleColor.DarkGreen,
+        AppTheme.Amber => ConsoleColor.DarkYellow,
+        AppTheme.Purple => ConsoleColor.DarkMagenta,
+        AppTheme.Crimson => ConsoleColor.DarkRed,
+        AppTheme.Monochrome => ConsoleColor.DarkGray,
+        _ => ConsoleColor.DarkCyan
+    };
+
     public static void DrawHeader(string appTitle, string subTitle, bool isAdmin, string? extraStatus = null)
     {
         try { Console.Clear(); } catch { }
@@ -21,7 +41,7 @@ public static class UiHelpers
             ? L.T("Администратор", "Administrator")
             : L.T("Обычный пользователь", "Standard User");
 
-        Console.ForegroundColor = ConsoleColor.Cyan;
+        Console.ForegroundColor = AccentColor;
         Console.WriteLine("  ==================================================================");
         Console.WriteLine($"    {appTitle}  |  {subTitle}");
         Console.WriteLine("  ==================================================================");
@@ -32,7 +52,7 @@ public static class UiHelpers
         if (!string.IsNullOrEmpty(extraStatus))
         {
             Console.Write("  |  ");
-            WriteColored(extraStatus, ConsoleColor.Cyan);
+            WriteColored(extraStatus, AccentColor);
         }
         Console.WriteLine($"  |  {freeSpace}");
         Console.WriteLine("  ------------------------------------------------------------------\n");
@@ -141,14 +161,14 @@ public static class UiHelpers
                 Console.WriteLine($"  {infoLine}\n");
             }
 
-            if (Console.IsInputRedirected)
+            if (Console.IsInputRedirected || AppConfig.Current.Navigation == NavigationMode.Numbers)
             {
                 for (int i = 0; i < items.Count; i++)
                 {
                     string key = i == items.Count - 1 ? "0" : (i + 1).ToString();
                     WriteMenuOption(key, items[i].Label, items[i].Color);
                 }
-                Console.Write("\n  Выберите действие: ");
+                Console.Write(L.T("\n  Выберите действие: ", "\n  Select action: "));
                 string? raw = Console.ReadLine();
                 if (raw is null) return -1;
                 string inp = raw.Trim();
@@ -161,19 +181,22 @@ public static class UiHelpers
             for (int i = 0; i < items.Count; i++)
             {
                 bool active = i == selectedIndex;
-                Console.ForegroundColor = active ? ConsoleColor.Black : ConsoleColor.DarkCyan;
-                Console.BackgroundColor = active ? ConsoleColor.Cyan : ConsoleColor.Black;
+                Console.ForegroundColor = active ? ConsoleColor.Black : AccentDimColor;
+                Console.BackgroundColor = active ? AccentColor : ConsoleColor.Black;
                 Console.Write(active ? " > " : "   ");
                 Console.ForegroundColor = active ? ConsoleColor.Black : items[i].Color;
-                Console.WriteLine($" {items[i].Label} ".PadRight(62));
+                Console.WriteLine($" {items[i].Label} ".PadRight(64));
                 Console.ResetColor();
             }
 
-            Console.ForegroundColor = ConsoleColor.DarkGray;
-            Console.WriteLine(L.T(
-                "\n  [↑/↓] Навигация   [Enter] Выбрать   [Esc] Назад / Выход",
-                "\n  [↑/↓] Navigate    [Enter] Select    [Esc] Back / Exit"));
-            Console.ResetColor();
+            if (AppConfig.Current.ShowKeyHints)
+            {
+                Console.ForegroundColor = ConsoleColor.DarkGray;
+                Console.WriteLine(L.T(
+                    "\n  [↑/↓] Навигация   [Enter] Выбрать   [Esc] Назад / Выход",
+                    "\n  [↑/↓] Navigate    [Enter] Select    [Esc] Back / Exit"));
+                Console.ResetColor();
+            }
 
             var keyInfo = Console.ReadKey(intercept: true);
             if (keyInfo.Key == ConsoleKey.UpArrow)

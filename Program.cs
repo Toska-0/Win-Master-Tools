@@ -145,11 +145,11 @@ internal static class Program
                 ("antivirus", L.T("Антивирусный сканер (онлайн-база SHA-256)", "Antivirus Scanner (Online SHA-256 DB)"), ConsoleColor.Red),
                 ("monitor", L.T("Игровой мониторинг / OSD-оверлей", "Game Monitor / OSD Overlay"), ConsoleColor.Green),
                 ("winget", L.T("Центр обновлений программ (winget Менеджер)", "App Update Center (winget Manager)"), ConsoleColor.Cyan),
-                ("uwp", L.T("Удаление встроенного софта [Только для Windows 11]", "Appx / UWP Debloater [Windows 11 Only]"), ConsoleColor.Yellow),
+                ("uwp", L.T("Удаление встроенного софта (Appx / UWP)", "Appx / UWP Debloater"), ConsoleColor.Yellow),
                 ("win11_power", L.T("Игровой и энергетический профиль [Только для Windows 11]", "Gaming & Power Profile [Windows 11 Only]"), ConsoleColor.Green),
                 ("sandbox_wsl", L.T("Песочница (Sandbox) и сжатие WSL2 [Только для Windows 11]", "Windows Sandbox & WSL2 Compact [Windows 11 Only]"), ConsoleColor.White),
                 ("updates", L.T("Проверить обновления (приложение и базы)", "Check Updates (App & Virus DB)") + updateBadge, pending is not null ? ConsoleColor.Green : ConsoleColor.Cyan),
-                ("language", L.T("Язык / Language: Русский (переключить на EN)", "Language / Язык: English (switch to RU)"), ConsoleColor.Magenta)
+                ("settings", L.T("Настройки приложения (тема, навигация, язык)", "App Settings (Theme, Navigation, Language)"), UiHelpers.AccentColor)
             };
 
             if (!isAdmin)
@@ -213,8 +213,8 @@ internal static class Program
                 case "updates":
                     AppUpdater.CheckAllUpdatesMenu(isAdmin);
                     break;
-                case "language":
-                    L.Toggle();
+                case "settings":
+                    AppSettingsMenu.Run(isAdmin);
                     break;
                 case "admin":
                     UiHelpers.TryRestartAsAdmin();
@@ -248,6 +248,8 @@ internal static class Program
                 AppConfig.AppDisplayName);
             if (Directory.Exists(startMenuDir)) Directory.Delete(startMenuDir, true);
 
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(
+                @"Software\Microsoft\Windows\CurrentVersion\Uninstall\WinMasterTools", false);
             Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(
                 @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Win11MasterTools", false);
 

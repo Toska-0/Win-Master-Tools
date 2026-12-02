@@ -9,7 +9,7 @@ internal static class Program
 {
     private const string AppName = "Win Master Tools";
     private const string ExeName = "WinMasterTools.exe";
-    private const string Version = "1.6.0";
+    private const string Version = "1.6.1";
 
     public static int Main(string[] args)
     {
@@ -55,6 +55,15 @@ internal static class Program
             string destExe = Path.Combine(installDir, ExeName);
 
             ExtractEmbeddedExe(destExe);
+
+            // Удаляем старый exe при обновлении с Win11MasterTools -> WinMasterTools
+            try
+            {
+                string legacyExe = Path.Combine(installDir, "Win11MasterTools.exe");
+                if (File.Exists(legacyExe)) File.Delete(legacyExe);
+            }
+            catch { }
+
             CreateShortcuts(destExe, installDir);
             RegisterInWindowsApps(destExe, installDir);
 
@@ -151,7 +160,8 @@ foreach ($p in @('{EscapePs(desktopLnk)}', '{EscapePs(startMenuLnk)}')) {{
     {
         try
         {
-            const string uninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Win11MasterTools";
+            Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Win11MasterTools", false);
+            const string uninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\WinMasterTools";
             using var key = Registry.CurrentUser.CreateSubKey(uninstallKey);
             key.SetValue("DisplayName", AppName);
             key.SetValue("DisplayVersion", Version);
