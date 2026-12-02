@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Win11MasterTools</AssemblyName>
+    <RootNamespace>Win11Master</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.0.0</Version>
+    <Authors>Toska-0</Authors>
+    <Description>Win 11 Master Tools — набор консольных утилит для Windows 11</Description>
+  </PropertyGroup>
+
+</Project>

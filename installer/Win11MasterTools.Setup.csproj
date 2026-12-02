@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Win11MasterTools_Setup_v1.0.0</AssemblyName>
+    <Version>1.0.0</Version>
+    <Description>Установщик Win 11 Master Tools v1.0.0</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\dist\Win11MasterTools.exe" LogicalName="Win11MasterTools.exe" />
+  </ItemGroup>
+
+</Project>

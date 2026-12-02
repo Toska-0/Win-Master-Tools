@@ -1,0 +1,204 @@
+using System.Diagnostics;
+using System.Net.Http;
+using System.Text.Json;
+
+namespace Win11Master;
+
+public static class AppUpdater
+{
+    public sealed record ReleaseInfo(string TagName, Version ParsedVersion, string? InstallerUrl, string? InstallerName, string? HtmlUrl);
+
+    private static string LatestReleaseApi =>
+        $"https://api.github.com/repos/{AppConfig.GitHubOwner}/{AppConfig.GitHubRepo}/releases/latest";
+
+    public static void AutoCheckOnStartup(bool isAdmin)
+    {
+        if (!AppConfig.Current.AutoCheckAppUpdates || Console.IsInputRedirected)
+            return;
+
+        try
+        {
+            var release = FetchLatestRelease(timeoutSec: 3);
+            if (release is null) return;
+
+            if (Version.TryParse(AppConfig.CurrentVersion, out var current) && release.ParsedVersion > current)
+            {
+                UiHelpers.DrawHeader(AppConfig.AppDisplayName, L.T("Доступно обновление!", "Update Available!"), isAdmin);
+                UiHelpers.WriteColored(
+                    L.T($"  Найдена новая версия: {release.TagName} (текущая: v{AppConfig.CurrentVersion})\n",
+                        $"  New version available: {release.TagName} (current: v{AppConfig.CurrentVersion})\n"),
+                    ConsoleColor.Green);
+
+                if (!string.IsNullOrEmpty(release.InstallerUrl) &&
+                    UiHelpers.Confirm(L.T("Скачать и установить обновление сейчас?", "Download and install the update now?")))
+                {
+                    DownloadAndInstallUpdate(release);
+                }
+            }
+        }
+        catch
+        {
+            // Тихо пропускаем при отсутствии интернета
+        }
+    }
+
+    public static void CheckAllUpdatesMenu(bool isAdmin)
+    {
+        UiHelpers.DrawHeader(
+            AppConfig.AppDisplayName,
+            L.T("Проверка обновлений (приложение и базы)", "Check Updates (App & Virus DB)"),
+            isAdmin);
+
+        Console.WriteLine(L.T("  [1/2] Проверка новой версии приложения на GitHub...", "  [1/2] Checking GitHub for app updates..."));
+
+        var release = FetchLatestRelease(timeoutSec: 10);
+        if (release is null)
+        {
+            UiHelpers.WriteColored(L.T("  Не удалось связаться с GitHub (или релизов ещё нет).\n\n", "  Could not reach GitHub (or no releases found).\n\n"), ConsoleColor.Yellow);
+        }
+        else if (Version.TryParse(AppConfig.CurrentVersion, out var current) && release.ParsedVersion > current)
+        {
+            UiHelpers.WriteColored(
+                L.T($"  Доступна новая версия: {release.TagName} (текущая: v{AppConfig.CurrentVersion})!\n",
+                    $"  New version available: {release.TagName} (current: v{AppConfig.CurrentVersion})!\n"),
+                ConsoleColor.Green);
+
+            if (!string.IsNullOrEmpty(release.InstallerUrl))
+            {
+                if (UiHelpers.Confirm(L.T("Скачать и установить обновление прямо сейчас?", "Download and install update now?")))
+                {
+                    DownloadAndInstallUpdate(release);
+                    return;
+                }
+            }
+            else if (!string.IsNullOrEmpty(release.HtmlUrl))
+            {
+                Console.WriteLine($"  URL: {release.HtmlUrl}");
+            }
+        }
+        else
+        {
+            UiHelpers.WriteColored(
+                L.T($"  У вас установлена последняя версия (v{AppConfig.CurrentVersion}).\n\n",
+                    $"  You are running the latest version (v{AppConfig.CurrentVersion}).\n\n"),
+                ConsoleColor.Green);
+        }
+
+        Console.WriteLine(L.T("  [2/2] Проверка обновлений антивирусных баз...", "  [2/2] Checking antivirus database updates..."));
+        VirusScanner.CheckAndUpdateDatabases(isAdmin, pauseAfter: false);
+
+        UiHelpers.Pause();
+    }
+
+    private static ReleaseInfo? FetchLatestRelease(int timeoutSec)
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(timeoutSec) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Win11MasterTools/1.0");
+            http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+
+            using var resp = http.GetAsync(LatestReleaseApi).GetAwaiter().GetResult();
+            if (!resp.IsSuccessStatusCode) return null;
+
+            string json = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            string tag = root.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() ?? "" : "";
+            string cleanVer = tag.TrimStart('v', 'V');
+            if (!Version.TryParse(cleanVer, out var parsedVer))
+                parsedVer = new Version(0, 0, 0);
+
+            string? htmlUrl = root.TryGetProperty("html_url", out var htmlEl) ? htmlEl.GetString() : null;
+            string? installerUrl = null;
+            string? installerName = null;
+
+            if (root.TryGetProperty("assets", out var assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var asset in assetsEl.EnumerateArray())
+                {
+                    string name = asset.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? "" : "";
+                    string dl = asset.TryGetProperty("browser_download_url", out var uEl) ? uEl.GetString() ?? "" : "";
+                    if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                        (name.Contains("Setup", StringComparison.OrdinalIgnoreCase) || installerUrl is null))
+                    {
+                        installerUrl = dl;
+                        installerName = name;
+                        if (name.Contains("Setup", StringComparison.OrdinalIgnoreCase)) break;
+                    }
+                }
+            }
+
+            return new ReleaseInfo(tag, parsedVer, installerUrl, installerName, htmlUrl);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void DownloadAndInstallUpdate(ReleaseInfo release)
+    {
+        if (string.IsNullOrEmpty(release.InstallerUrl)) return;
+
+        string tempSetup = Path.Combine(Path.GetTempPath(), release.InstallerName ?? "Win11MasterTools_Setup_update.exe");
+        Console.WriteLine(L.T($"\n  Скачивание {release.InstallerName ?? "обновления"}...", $"\n  Downloading {release.InstallerName ?? "update"}..."));
+
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Win11MasterTools/1.0");
+
+            using var resp = http.GetAsync(release.InstallerUrl, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+            resp.EnsureSuccessStatusCode();
+
+            long total = resp.Content.Headers.ContentLength ?? -1;
+            using (var netStream = resp.Content.ReadAsStream())
+            using (var fs = File.Create(tempSetup))
+            {
+                byte[] buffer = new byte[32768];
+                long downloaded = 0;
+                int read;
+                long lastDraw = 0;
+
+                while ((read = netStream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    fs.Write(buffer, 0, read);
+                    downloaded += read;
+
+                    if (!Console.IsOutputRedirected && (downloaded - lastDraw >= 65536 || downloaded == total))
+                    {
+                        lastDraw = downloaded;
+                        const int barWidth = 34;
+                        if (total > 0)
+                        {
+                            double pct = Math.Clamp((double)downloaded / total, 0, 1);
+                            int filled = (int)(pct * barWidth);
+                            string bar = new string('█', filled) + new string('░', barWidth - filled);
+                            Console.Write($"\r  [{bar}] {(int)(pct * 100),3}% ({UiHelpers.FormatBytes(downloaded)} / {UiHelpers.FormatBytes(total)})   ");
+                        }
+                        else
+                        {
+                            Console.Write($"\r  {UiHelpers.FormatBytes(downloaded)}   ");
+                        }
+                    }
+                }
+            }
+
+            UiHelpers.WriteColored(L.T("\n\n  Запуск установщика обновления...\n", "\n\n  Launching update installer...\n"), ConsoleColor.Green);
+
+            string installDir = AppContext.BaseDirectory.TrimEnd('\\');
+            Process.Start(new ProcessStartInfo(tempSetup, $"/SILENT /LAUNCH /DIR=\"{installDir}\"")
+            {
+                UseShellExecute = true
+            });
+            Environment.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            UiHelpers.WriteColored(L.T($"\n  Ошибка обновления: {ex.Message}\n", $"\n  Update failed: {ex.Message}\n"), ConsoleColor.Red);
+            UiHelpers.Pause();
+        }
+    }
+}

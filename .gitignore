@@ -1,0 +1,17 @@
+bin/
+obj/
+dist/
+installer/bin/
+installer/obj/
+test_install/
+*.log
+*.log.old
+settings.json
+master_settings.json
+startup_backup.json
+virus_db_sha256.txt
+*.tmp
+quarantine/
+health_report_*.txt
+duplicates_*.txt
+scan_report_*.txt
