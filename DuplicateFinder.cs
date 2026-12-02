@@ -135,19 +135,26 @@ public static class DuplicateFinder
             }
         }
 
-        Console.WriteLine();
-        UiHelpers.WriteMenuOption("1", L.T("Удалить лишние копии в Корзину (оставить самый СТАРЫЙ файл)", "Move duplicates to Recycle Bin (keep OLDEST)"));
-        UiHelpers.WriteMenuOption("2", L.T("Удалить лишние копии в Корзину (оставить самый НОВЫЙ файл)", "Move duplicates to Recycle Bin (keep NEWEST)"));
-        UiHelpers.WriteMenuOption("3", L.T("Сохранить полный список дубликатов в файл", "Save full list to file"));
-        UiHelpers.WriteMenuOption("0", L.T("Назад", "Back"), ConsoleColor.DarkGray);
+        var actItems = new List<(string Label, ConsoleColor Color)>
+        {
+            (L.T("Удалить лишние копии в Корзину (оставить самый СТАРЫЙ файл)", "Move duplicates to Recycle Bin (keep OLDEST)"), ConsoleColor.Yellow),
+            (L.T("Удалить лишние копии в Корзину (оставить самый НОВЫЙ файл)", "Move duplicates to Recycle Bin (keep NEWEST)"), ConsoleColor.Yellow),
+            (L.T("Сохранить полный список дубликатов в файл", "Save full list to file"), ConsoleColor.Cyan),
+            (L.T("Назад", "Back"), ConsoleColor.DarkGray)
+        };
+        int actSel = 0;
+        int choice = UiHelpers.ShowArrowMenu(
+            L.T("ПОИСК ДУБЛИКАТОВ ФАЙЛОВ", "DUPLICATE FILES FINDER"),
+            L.T($"Найдено: {totalDupFiles} копий ({UiHelpers.FormatBytes(totalWastedBytes)})", $"Found: {totalDupFiles} copies ({UiHelpers.FormatBytes(totalWastedBytes)})"),
+            isAdmin,
+            actItems,
+            ref actSel);
 
-        Console.Write(L.T("\n  Выбор: ", "\n  Choice: "));
-        string? choice = Console.ReadLine()?.Trim();
         switch (choice)
         {
-            case "1": DeleteDuplicates(duplicateGroups, keepOldest: true); break;
-            case "2": DeleteDuplicates(duplicateGroups, keepOldest: false); break;
-            case "3": SaveReport(duplicateGroups); break;
+            case 0: DeleteDuplicates(duplicateGroups, keepOldest: true); break;
+            case 1: DeleteDuplicates(duplicateGroups, keepOldest: false); break;
+            case 2: SaveReport(duplicateGroups); break;
         }
     }
 

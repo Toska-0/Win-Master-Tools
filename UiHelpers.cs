@@ -197,31 +197,32 @@ public static class UiHelpers
 
     public static string? PromptFolderSelection(string appTitle, string subTitle, bool isAdmin)
     {
-        DrawHeader(appTitle, subTitle, isAdmin);
-
         string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-        WriteMenuOption("1", L.T($"Папка «Загрузки» ({downloads})", $"Downloads ({downloads})"));
-        WriteMenuOption("2", L.T($"Папка «Документы» ({docs})", $"Documents ({docs})"));
-        WriteMenuOption("3", L.T($"Рабочий стол ({desktop})", $"Desktop ({desktop})"));
-        WriteMenuOption("4", L.T($"Профиль пользователя ({profile})", $"User Profile ({profile})"));
-        WriteMenuOption("5", L.T("Указать свой путь вручную", "Enter custom path"));
-        WriteMenuOption("0", L.T("Назад", "Back"), ConsoleColor.DarkGray);
+        var items = new List<(string Label, ConsoleColor Color)>
+        {
+            (L.T($"Папка «Загрузки» ({downloads})", $"Downloads ({downloads})"), ConsoleColor.Cyan),
+            (L.T($"Папка «Документы» ({docs})", $"Documents ({docs})"), ConsoleColor.White),
+            (L.T($"Рабочий стол ({desktop})", $"Desktop ({desktop})"), ConsoleColor.White),
+            (L.T($"Профиль пользователя ({profile})", $"User Profile ({profile})"), ConsoleColor.White),
+            (L.T("Указать свой путь вручную", "Enter custom path"), ConsoleColor.Yellow),
+            (L.T("Назад", "Back"), ConsoleColor.DarkGray)
+        };
 
-        Console.Write(L.T("\n  Выберите папку: ", "\n  Select folder: "));
-        string? choice = Console.ReadLine()?.Trim();
-        if (string.IsNullOrEmpty(choice) || choice == "0") return null;
+        int selected = 0;
+        int choice = ShowArrowMenu(appTitle, subTitle, isAdmin, items, ref selected, infoLine: L.T("Выберите папку:", "Select folder:"));
+        if (choice == -1 || choice == items.Count - 1) return null;
 
         string? path = choice switch
         {
-            "1" => downloads,
-            "2" => docs,
-            "3" => desktop,
-            "4" => profile,
-            "5" => PromptCustomPath(),
+            0 => downloads,
+            1 => docs,
+            2 => desktop,
+            3 => profile,
+            4 => PromptCustomPath(),
             _ => null
         };
 

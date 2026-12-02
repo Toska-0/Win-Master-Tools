@@ -44,14 +44,16 @@ public static class SmartSorter
         bool byDate = false;
         if (!cliDefaultDownloads)
         {
-            UiHelpers.DrawHeader(L.T("УМНЫЙ СОРТИРОВЩИК", "SMART SORTER"), targetDir, isAdmin);
-            UiHelpers.WriteMenuOption("1", L.T("Сортировать по типам файлов (Изображения, Документы, Архивы...)", "Sort by file type (Images, Documents, Archives...)"));
-            UiHelpers.WriteMenuOption("2", L.T("Сортировать по дате изменения (ГГГГ-ММ)", "Sort by modified date (YYYY-MM)"));
-            UiHelpers.WriteMenuOption("0", L.T("Назад", "Back"), ConsoleColor.DarkGray);
-            Console.Write(L.T("\n  Выберите режим: ", "\n  Select mode: "));
-            string? mode = Console.ReadLine()?.Trim();
-            if (mode == "0" || string.IsNullOrEmpty(mode)) return;
-            byDate = mode == "2";
+            var modeItems = new List<(string Label, ConsoleColor Color)>
+            {
+                (L.T("Сортировать по типам файлов (Изображения, Документы, Архивы...)", "Sort by file type (Images, Documents, Archives...)"), ConsoleColor.Cyan),
+                (L.T("Сортировать по дате изменения (ГГГГ-ММ)", "Sort by modified date (YYYY-MM)"), ConsoleColor.White),
+                (L.T("Назад", "Back"), ConsoleColor.DarkGray)
+            };
+            int mSel = 0;
+            int mChoice = UiHelpers.ShowArrowMenu(L.T("УМНЫЙ СОРТИРОВЩИК", "SMART SORTER"), targetDir, isAdmin, modeItems, ref mSel, infoLine: L.T("Выберите режим сортировки:", "Select sorting mode:"));
+            if (mChoice == -1 || mChoice == modeItems.Count - 1) return;
+            byDate = mChoice == 1;
         }
 
         var files = Directory.GetFiles(targetDir, "*", SearchOption.TopDirectoryOnly)
@@ -116,16 +118,18 @@ public static class SmartSorter
 
     private static string? SelectTargetFolder(string downloads, bool isAdmin)
     {
-        UiHelpers.DrawHeader(L.T("УМНЫЙ СОРТИРОВЩИК", "SMART SORTER"), L.T("Выбор папки", "Select Folder"), isAdmin);
-        UiHelpers.WriteMenuOption("1", L.T($"Папка «Загрузки» ({downloads})", $"Downloads ({downloads})"));
-        UiHelpers.WriteMenuOption("2", L.T("Выбрать другую папку", "Choose another folder"));
-        UiHelpers.WriteMenuOption("0", L.T("Назад", "Back"), ConsoleColor.DarkGray);
-        Console.Write(L.T("\n  Выбор: ", "\n  Choice: "));
-        string? c = Console.ReadLine()?.Trim();
+        var items = new List<(string Label, ConsoleColor Color)>
+        {
+            (L.T($"Папка «Загрузки» ({downloads})", $"Downloads ({downloads})"), ConsoleColor.Cyan),
+            (L.T("Выбрать другую папку", "Choose another folder"), ConsoleColor.White),
+            (L.T("Назад", "Back"), ConsoleColor.DarkGray)
+        };
+        int sel = 0;
+        int c = UiHelpers.ShowArrowMenu(L.T("УМНЫЙ СОРТИРОВЩИК", "SMART SORTER"), L.T("Выбор папки", "Select Folder"), isAdmin, items, ref sel);
         return c switch
         {
-            "1" => downloads,
-            "2" => UiHelpers.PromptFolderSelection(L.T("УМНЫЙ СОРТИРОВЩИК", "SMART SORTER"), L.T("Другая папка", "Custom Folder"), isAdmin),
+            0 => downloads,
+            1 => UiHelpers.PromptFolderSelection(L.T("УМНЫЙ СОРТИРОВЩИК", "SMART SORTER"), L.T("Другая папка", "Custom Folder"), isAdmin),
             _ => null
         };
     }

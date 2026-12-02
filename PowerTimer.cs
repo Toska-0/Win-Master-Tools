@@ -48,34 +48,42 @@ public static class PowerTimer
 
     private static int? PromptMinutes(string actionTitle, bool isAdmin)
     {
-        UiHelpers.DrawHeader(L.T("ТАЙМЕР ПИТАНИЯ ПК", "PC POWER TIMER"), actionTitle, isAdmin);
-        Console.WriteLine(L.T(
-            "  Выберите готовый пункт (число 1-4) или введите своё время как «N min»:\n",
-            "  Select a preset (1-4) or enter custom time as \"N min\":\n"));
-        UiHelpers.WriteMenuOption("1", L.T("15 минут", "15 minutes"));
-        UiHelpers.WriteMenuOption("2", L.T("30 минут", "30 minutes"));
-        UiHelpers.WriteMenuOption("3", L.T("60 минут (1 час)", "60 minutes (1 hour)"));
-        UiHelpers.WriteMenuOption("4", L.T("120 минут (2 часа)", "120 minutes (2 hours)"));
-        UiHelpers.WriteMenuOption("0", L.T("Отмена", "Cancel"), ConsoleColor.DarkGray);
-
-        Console.Write(L.T("\n  Ввод (пункт 1-4 или N min, например 5 min): ", "\n  Input (item 1-4 or N min, e.g. 5 min): "));
-        string? raw = Console.ReadLine()?.Trim();
-        if (string.IsNullOrEmpty(raw) || raw == "0") return null;
-
-        int minutes = raw switch
+        var items = new List<(string Label, ConsoleColor Color)>
         {
-            "1" => 15,
-            "2" => 30,
-            "3" => 60,
-            "4" => 120,
-            _ => ParseMinutesWithSuffix(raw)
+            (L.T("15 минут", "15 minutes"), ConsoleColor.White),
+            (L.T("30 минут", "30 minutes"), ConsoleColor.White),
+            (L.T("60 минут (1 час)", "60 minutes (1 hour)"), ConsoleColor.White),
+            (L.T("120 минут (2 часа)", "120 minutes (2 hours)"), ConsoleColor.White),
+            (L.T("Ввести своё время (в минутах, например: 45 min)", "Enter custom time (e.g. 45 min)"), ConsoleColor.Cyan),
+            (L.T("Отмена", "Cancel"), ConsoleColor.DarkGray)
         };
 
+        int selected = 0;
+        int choice = UiHelpers.ShowArrowMenu(
+            L.T("ТАЙМЕР ПИТАНИЯ ПК", "PC POWER TIMER"),
+            actionTitle,
+            isAdmin,
+            items,
+            ref selected,
+            infoLine: L.T("Выберите время:", "Select delay:"));
+
+        if (choice == -1 || choice == items.Count - 1) return null;
+
+        if (choice < 4)
+        {
+            return choice switch { 0 => 15, 1 => 30, 2 => 60, 3 => 120, _ => null };
+        }
+
+        Console.Write(L.T("\n  Введите время как «N min» или число минут (1-10080): ", "\n  Enter time as \"N min\" or minutes (1-10080): "));
+        string? raw = Console.ReadLine()?.Trim();
+        if (string.IsNullOrEmpty(raw)) return null;
+
+        int minutes = int.TryParse(raw, out int plain) ? plain : ParseMinutesWithSuffix(raw);
         if (minutes <= 0 || minutes > 10080)
         {
             UiHelpers.WriteColored(L.T(
-                "\n  Неверный формат. Введите пункт 1-4 или время в формате «N min» (от 1 до 10080).\n",
-                "\n  Invalid format. Enter 1-4 or time as \"N min\" (1 to 10080).\n"), ConsoleColor.Red);
+                "\n  Неверный формат. Введите число минут от 1 до 10080 (или «N min»).\n",
+                "\n  Invalid format. Enter minutes from 1 to 10080 (or \"N min\").\n"), ConsoleColor.Red);
             UiHelpers.Pause();
             return null;
         }

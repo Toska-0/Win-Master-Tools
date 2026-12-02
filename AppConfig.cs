@@ -20,7 +20,7 @@ internal partial class MasterJsonContext : JsonSerializerContext
 
 public static class AppConfig
 {
-    public const string CurrentVersion = "1.5.1";
+    public const string CurrentVersion = "1.5.2";
     public const string GitHubOwner = "Toska-0";
     public const string GitHubRepo = "Win-11-Master-Tools";
     public const string AppDisplayName = "Win 11 Master Tools";

@@ -137,14 +137,15 @@ public static class AppUpdater
     {
         try
         {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSec));
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(timeoutSec) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd($"Win11MasterTools/{AppConfig.CurrentVersion}");
             http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
-            using var resp = http.GetAsync(LatestReleaseApi).GetAwaiter().GetResult();
+            using var resp = http.GetAsync(LatestReleaseApi, cts.Token).GetAwaiter().GetResult();
             if (!resp.IsSuccessStatusCode) return null;
 
-            string json = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            string json = resp.Content.ReadAsStringAsync(cts.Token).GetAwaiter().GetResult();
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
 

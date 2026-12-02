@@ -93,52 +93,42 @@ public static class StartupManager
 
     private static void ManageStartupItems(bool isAdmin)
     {
+        int sel = 0;
         while (true)
         {
             var items = LoadStartupItems();
-            UiHelpers.DrawHeader(L.T("МЕНЕДЖЕР АВТОЗАГРУЗКИ", "STARTUP MANAGER"), L.T("Активные элементы автозапуска", "Active Startup Items"), isAdmin);
-
             if (items.Count == 0)
             {
+                UiHelpers.DrawHeader(L.T("МЕНЕДЖЕР АВТОЗАГРУЗКИ", "STARTUP MANAGER"), L.T("Активные элементы автозапуска", "Active Startup Items"), isAdmin);
                 Console.WriteLine(L.T("  Элементы автозагрузки не найдены.", "  No startup items found."));
                 UiHelpers.Pause();
                 return;
             }
 
-            for (int i = 0; i < items.Count; i++)
+            var menuItems = items.Select(it =>
+                ($"[{it.Source}] {it.Name}", it.IsMachineWide ? ConsoleColor.Yellow : ConsoleColor.Green)).ToList();
+            menuItems.Add((L.T("Назад", "Back"), ConsoleColor.DarkGray));
+
+            int choice = UiHelpers.ShowArrowMenu(
+                L.T("МЕНЕДЖЕР АВТОЗАГРУЗКИ", "STARTUP MANAGER"),
+                L.T("Выберите элемент для отключения", "Select item to disable"),
+                isAdmin,
+                menuItems,
+                ref sel);
+
+            if (choice == -1 || choice == menuItems.Count - 1) return;
+
+            var target = items[choice];
+            if (target.IsMachineWide && !isAdmin)
             {
-                var it = items[i];
-                Console.ForegroundColor = ConsoleColor.DarkCyan;
-                Console.Write($"  {i + 1,2}. ");
-                Console.ForegroundColor = it.IsMachineWide ? ConsoleColor.Yellow : ConsoleColor.Green;
-                Console.Write($"[{it.Source}] ");
-                Console.ForegroundColor = ConsoleColor.White;
-                Console.WriteLine(it.Name);
-                Console.ForegroundColor = ConsoleColor.DarkGray;
-                Console.WriteLine($"      {it.Command}");
-                Console.ResetColor();
+                UiHelpers.WriteColored(L.T("\n  Для изменения системной автозагрузки требуются права Администратора!\n", "\n  Administrator rights required for machine-wide startup!\n"), ConsoleColor.Red);
+                UiHelpers.Pause();
+                continue;
             }
 
-            Console.WriteLine(L.T(
-                "\n  Введите номер элемента для отключения (сохранится в бэкап), или [0] Назад:",
-                "\n  Enter item number to disable (saved to backup), or [0] Back:"));
-            Console.Write(L.T("  Выбор: ", "  Choice: "));
-            string? raw = Console.ReadLine()?.Trim();
-            if (string.IsNullOrEmpty(raw) || raw == "0") return;
-
-            if (int.TryParse(raw, out int idx) && idx >= 1 && idx <= items.Count)
-            {
-                var target = items[idx - 1];
-                if (target.IsMachineWide && !isAdmin)
-                {
-                    UiHelpers.WriteColored(L.T("\n  Для изменения системной автозагрузки требуются права Администратора!\n", "\n  Administrator rights required for machine-wide startup!\n"), ConsoleColor.Red);
-                    UiHelpers.Pause();
-                    continue;
-                }
-
-                if (UiHelpers.Confirm(L.T($"Отключить «{target.Name}» из автозагрузки?", $"Disable \"{target.Name}\" from startup?")))
-                    DisableStartupItem(target);
-            }
+            Console.WriteLine($"\n  {target.Command}");
+            if (UiHelpers.Confirm(L.T($"Отключить «{target.Name}» из автозагрузки?", $"Disable \"{target.Name}\" from startup?")))
+                DisableStartupItem(target);
         }
     }
 

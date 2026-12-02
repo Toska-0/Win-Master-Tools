@@ -190,28 +190,42 @@ public static class VirusScanner
 
     public static bool CheckAndUpdateDatabases(bool isAdmin, bool pauseAfter)
     {
-        UiHelpers.DrawHeader(
-            L.T("АНТИВИРУСНЫЙ СКАНЕР", "ANTIVIRUS SCANNER"),
-            L.T("Проверка обновлений баз вирусов", "Checking Virus DB Updates"),
-            isAdmin);
+        if (pauseAfter)
+        {
+            UiHelpers.DrawHeader(
+                L.T("АНТИВИРУСНЫЙ СКАНЕР", "ANTIVIRUS SCANNER"),
+                L.T("Проверка обновлений баз вирусов", "Checking Virus DB Updates"),
+                isAdmin);
+        }
 
         Console.WriteLine(L.T("  Проверка актуальности онлайн-баз...", "  Checking online virus feeds..."));
 
         bool dbExists = File.Exists(DbPath) && new FileInfo(DbPath).Length > 0;
         bool hasUpdates = !dbExists;
+        string? remoteCommitSha = null;
 
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Win11MasterTools/1.0");
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(7));
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(7) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd($"Win11MasterTools/{AppConfig.CurrentVersion}");
+            http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
-            foreach (var feed in MalwareFeeds)
+            // Лёгкий запрос последнего коммита репозитория баз (~1 КБ вместо зависающих HEAD-запросов)
+            const string commitsApi = "https://api.github.com/repos/romainmarcoux/malicious-hash/commits/main?per_page=1";
+            using var resp = http.GetAsync(commitsApi, cts.Token).GetAwaiter().GetResult();
+            if (resp.IsSuccessStatusCode)
             {
-                string? remoteTag = GetRemoteFeedTag(http, feed.Url);
-                if (remoteTag is null) continue;
+                string json = resp.Content.ReadAsStringAsync(cts.Token).GetAwaiter().GetResult();
+                using var doc = System.Text.Json.JsonDocument.Parse(json);
+                if (doc.RootElement.TryGetProperty("sha", out var shaEl))
+                    remoteCommitSha = shaEl.GetString();
+            }
 
-                if (!AppConfig.Current.VirusFeedEtags.TryGetValue(feed.Url, out string? localTag) ||
-                    !string.Equals(localTag, remoteTag, StringComparison.Ordinal))
+            if (!string.IsNullOrEmpty(remoteCommitSha))
+            {
+                if (!AppConfig.Current.VirusFeedEtags.TryGetValue("commit_sha", out string? localSha) ||
+                    !string.Equals(localSha, remoteCommitSha, StringComparison.OrdinalIgnoreCase))
                 {
                     hasUpdates = true;
                 }
@@ -235,7 +249,7 @@ public static class VirusScanner
         }
 
         UiHelpers.WriteColored(L.T("\n  Найдено обновление баз! Начинаю скачивание...\n\n", "\n  Database update available! Downloading...\n\n"), ConsoleColor.Cyan);
-        bool ok = TryDownloadAllDatabases();
+        bool ok = TryDownloadAllDatabases(remoteCommitSha);
         if (ok)
         {
             UiHelpers.WriteColored(L.T("\n  Все базы вирусов успешно обновлены!\n", "\n  All virus databases updated successfully!\n"), ConsoleColor.Green);
@@ -262,7 +276,7 @@ public static class VirusScanner
                 "  База ещё не загружена. Скачивание сигнатур из интернета (выполняется 1 раз)...\n",
                 "  Database not found locally. Downloading signatures (one-time setup)...\n"));
 
-            bool ok = TryDownloadAllDatabases();
+            bool ok = TryDownloadAllDatabases(null);
             if (ok)
             {
                 UiHelpers.WriteColored(L.T("\n  Базы вирусов успешно скачаны!\n", "\n  Virus databases downloaded!\n"), ConsoleColor.Green);
@@ -315,7 +329,7 @@ public static class VirusScanner
         }
     }
 
-    private static bool TryDownloadAllDatabases()
+    private static bool TryDownloadAllDatabases(string? commitSha)
     {
         string tempCombined = DbPath + ".tmp";
         var newTags = new Dictionary<string, string>();
@@ -324,7 +338,24 @@ public static class VirusScanner
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Win11MasterTools/1.0");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd($"Win11MasterTools/{AppConfig.CurrentVersion}");
+
+            if (string.IsNullOrEmpty(commitSha))
+            {
+                try
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                    using var cResp = http.GetAsync("https://api.github.com/repos/romainmarcoux/malicious-hash/commits/main?per_page=1", cts.Token).GetAwaiter().GetResult();
+                    if (cResp.IsSuccessStatusCode)
+                    {
+                        string cJson = cResp.Content.ReadAsStringAsync(cts.Token).GetAwaiter().GetResult();
+                        using var doc = System.Text.Json.JsonDocument.Parse(cJson);
+                        if (doc.RootElement.TryGetProperty("sha", out var shaEl))
+                            commitSha = shaEl.GetString();
+                    }
+                }
+                catch { }
+            }
 
             using (var outStream = File.Create(tempCombined))
             {
@@ -386,6 +417,8 @@ public static class VirusScanner
 
             foreach (var kv in newTags)
                 AppConfig.Current.VirusFeedEtags[kv.Key] = kv.Value;
+            if (!string.IsNullOrEmpty(commitSha))
+                AppConfig.Current.VirusFeedEtags["commit_sha"] = commitSha;
             AppConfig.Current.LastVirusDbUpdateUtc = DateTime.UtcNow;
             AppConfig.Save();
 

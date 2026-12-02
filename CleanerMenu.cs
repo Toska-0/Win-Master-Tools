@@ -206,26 +206,23 @@ public static class CleanerMenu
     private static void RunPresetsMenu(List<CleanupCategory> categories, CleanerSettings settings, bool isAdmin)
     {
         var presets = CleaningEngine.GetPresets();
-        UiHelpers.DrawHeader(L.T("ОЧИСТКА СИСТЕМЫ", "SYSTEM CLEANER"), L.T("Готовые пресеты", "Cleanup Presets"), isAdmin);
+        var items = presets.Select(p => ($"{p.Name} — {p.Description}", ConsoleColor.Cyan)).ToList();
+        items.Add((L.T("Назад", "Back"), ConsoleColor.DarkGray));
 
-        for (int i = 0; i < presets.Count; i++)
-        {
-            UiHelpers.WriteMenuOption((i + 1).ToString(), presets[i].Name, ConsoleColor.Cyan);
-            Console.ForegroundColor = ConsoleColor.DarkGray;
-            Console.WriteLine($"      {presets[i].Description}");
-            Console.ResetColor();
-        }
-        UiHelpers.WriteMenuOption("0", L.T("Назад", "Back"), ConsoleColor.DarkGray);
+        int sel = 0;
+        int choice = UiHelpers.ShowArrowMenu(
+            L.T("ОЧИСТКА СИСТЕМЫ", "SYSTEM CLEANER"),
+            L.T("Готовые пресеты", "Cleanup Presets"),
+            isAdmin,
+            items,
+            ref sel);
 
-        Console.Write(L.T("\n  Выберите пресет: ", "\n  Select preset: "));
-        string? raw = Console.ReadLine();
-        if (raw is null) return;
-        if (int.TryParse(raw.Trim(), out int idx) && idx >= 1 && idx <= presets.Count)
+        if (choice >= 0 && choice < presets.Count)
         {
-            var chosen = new HashSet<string>(presets[idx - 1].CategoryIds, StringComparer.OrdinalIgnoreCase);
+            var chosen = new HashSet<string>(presets[choice].CategoryIds, StringComparer.OrdinalIgnoreCase);
             foreach (var c in categories) c.Enabled = chosen.Contains(c.Id);
             CleaningEngine.SaveSettings(settings, categories);
-            UiHelpers.WriteColored(L.T($"\n  Применён пресет: {presets[idx - 1].Name}\n", $"\n  Preset applied: {presets[idx - 1].Name}\n"), ConsoleColor.Green);
+            UiHelpers.WriteColored(L.T($"\n  Применён пресет: {presets[choice].Name}\n", $"\n  Preset applied: {presets[choice].Name}\n"), ConsoleColor.Green);
             UiHelpers.Pause();
         }
     }
@@ -268,39 +265,40 @@ public static class CleanerMenu
 
     private static void RunSettingsMenu(List<CleanupCategory> categories, CleanerSettings settings, bool isAdmin)
     {
+        int sel = 0;
         while (true)
         {
-            UiHelpers.DrawHeader(L.T("ОЧИСТКА СИСТЕМЫ", "SYSTEM CLEANER"), L.T("Настройки", "Settings"), isAdmin);
-
-            UiHelpers.WriteMenuOption("1", L.T($"Мин. возраст временных файлов: {settings.MinFileAgeHours} ч. (0 = всё)", $"Min temp file age: {settings.MinFileAgeHours}h (0 = all)"));
-            UiHelpers.WriteMenuOption("2", L.T($"Тестовый режим (Dry-Run, без удаления): {OnOff(settings.DryRun)}", $"Dry-Run mode (no deletion): {OnOff(settings.DryRun)}"));
-            UiHelpers.WriteMenuOption("3", L.T($"Запрашивать подтверждение перед очисткой: {OnOff(settings.ConfirmBeforeClean)}", $"Confirm before cleaning: {OnOff(settings.ConfirmBeforeClean)}"));
-            UiHelpers.WriteMenuOption("4", L.T($"Останавливать wuauserv/bits при очистке обновлений: {OnOff(settings.StopUpdateServices)}", $"Stop wuauserv/bits for Windows Update cache: {OnOff(settings.StopUpdateServices)}"));
-            UiHelpers.WriteMenuOption("5", L.T($"Записывать лог в cleaner.log (ротация {settings.MaxLogSizeMb} МБ): {OnOff(settings.WriteLogFile)}", $"Write cleaner.log (max {settings.MaxLogSizeMb} MB): {OnOff(settings.WriteLogFile)}"));
-            UiHelpers.WriteMenuOption("6", L.T($"Белый список / исключения ({settings.ExcludedPatterns.Count} правил)", $"Exclusions whitelist ({settings.ExcludedPatterns.Count} rules)"));
-            UiHelpers.WriteMenuOption("7", L.T("Сбросить настройки по умолчанию", "Reset to defaults"), ConsoleColor.Yellow);
-            UiHelpers.WriteMenuOption("0", L.T("Назад", "Back"), ConsoleColor.DarkGray);
-
-            Console.Write(L.T("\n  Выберите пункт: ", "\n  Select option: "));
-            string? input = Console.ReadLine()?.Trim();
-            if (input is null) return;
-
-            switch (input)
+            var items = new List<(string Label, ConsoleColor Color)>
             {
-                case "1":
-                    Console.Write(L.T("  Введите мин. возраст в часах (0 - 720): ", "  Enter min age in hours (0 - 720): "));
+                (L.T($"Мин. возраст временных файлов: {settings.MinFileAgeHours} ч. (0 = всё)", $"Min temp file age: {settings.MinFileAgeHours}h (0 = all)"), ConsoleColor.White),
+                (L.T($"Тестовый режим (Dry-Run, без удаления): {OnOff(settings.DryRun)}", $"Dry-Run mode (no deletion): {OnOff(settings.DryRun)}"), ConsoleColor.White),
+                (L.T($"Запрашивать подтверждение перед очисткой: {OnOff(settings.ConfirmBeforeClean)}", $"Confirm before cleaning: {OnOff(settings.ConfirmBeforeClean)}"), ConsoleColor.White),
+                (L.T($"Останавливать wuauserv/bits при очистке обновлений: {OnOff(settings.StopUpdateServices)}", $"Stop wuauserv/bits for Windows Update cache: {OnOff(settings.StopUpdateServices)}"), ConsoleColor.White),
+                (L.T($"Записывать лог в cleaner.log (ротация {settings.MaxLogSizeMb} МБ): {OnOff(settings.WriteLogFile)}", $"Write cleaner.log (max {settings.MaxLogSizeMb} MB): {OnOff(settings.WriteLogFile)}"), ConsoleColor.White),
+                (L.T($"Белый список / исключения ({settings.ExcludedPatterns.Count} правил)", $"Exclusions whitelist ({settings.ExcludedPatterns.Count} rules)"), ConsoleColor.Cyan),
+                (L.T("Сбросить настройки по умолчанию", "Reset to defaults"), ConsoleColor.Yellow),
+                (L.T("Назад", "Back"), ConsoleColor.DarkGray)
+            };
+
+            int choice = UiHelpers.ShowArrowMenu(L.T("ОЧИСТКА СИСТЕМЫ", "SYSTEM CLEANER"), L.T("Настройки", "Settings"), isAdmin, items, ref sel);
+            if (choice == -1 || choice == items.Count - 1) return;
+
+            switch (choice)
+            {
+                case 0:
+                    Console.Write(L.T("\n  Введите мин. возраст в часах (0 - 720): ", "\n  Enter min age in hours (0 - 720): "));
                     if (int.TryParse(Console.ReadLine()?.Trim(), out int hours) && hours >= 0 && hours <= 720)
                     {
                         settings.MinFileAgeHours = hours;
                         CleaningEngine.SaveSettings(settings, categories);
                     }
                     break;
-                case "2": settings.DryRun = !settings.DryRun; CleaningEngine.SaveSettings(settings, categories); break;
-                case "3": settings.ConfirmBeforeClean = !settings.ConfirmBeforeClean; CleaningEngine.SaveSettings(settings, categories); break;
-                case "4": settings.StopUpdateServices = !settings.StopUpdateServices; CleaningEngine.SaveSettings(settings, categories); break;
-                case "5": settings.WriteLogFile = !settings.WriteLogFile; CleaningEngine.SaveSettings(settings, categories); break;
-                case "6": RunExclusionsMenu(categories, settings, isAdmin); break;
-                case "7":
+                case 1: settings.DryRun = !settings.DryRun; CleaningEngine.SaveSettings(settings, categories); break;
+                case 2: settings.ConfirmBeforeClean = !settings.ConfirmBeforeClean; CleaningEngine.SaveSettings(settings, categories); break;
+                case 3: settings.StopUpdateServices = !settings.StopUpdateServices; CleaningEngine.SaveSettings(settings, categories); break;
+                case 4: settings.WriteLogFile = !settings.WriteLogFile; CleaningEngine.SaveSettings(settings, categories); break;
+                case 5: RunExclusionsMenu(categories, settings, isAdmin); break;
+                case 6:
                     settings = new CleanerSettings
                     {
                         EnabledCategoryIds = categories.Where(c => c.DefaultEnabled).Select(c => c.Id).ToList()
@@ -308,36 +306,34 @@ public static class CleanerMenu
                     foreach (var c in categories) c.Enabled = c.DefaultEnabled;
                     CleaningEngine.SaveSettings(settings, categories);
                     break;
-                case "0": return;
             }
         }
     }
 
     private static void RunExclusionsMenu(List<CleanupCategory> categories, CleanerSettings settings, bool isAdmin)
     {
+        int sel = 0;
         while (true)
         {
-            UiHelpers.DrawHeader(L.T("ОЧИСТКА СИСТЕМЫ", "SYSTEM CLEANER"), L.T("Белый список (Исключения)", "Exclusions Whitelist"), isAdmin);
-            Console.WriteLine(L.T("  Файлы и папки, содержащие эти фрагменты или маски (*, ?), не удаляются:\n", "  Files/folders matching these patterns (*, ?) are never deleted:\n"));
+            var items = settings.ExcludedPatterns
+                .Select(p => (L.T($"[Удалить] {p}", $"[Remove] {p}"), ConsoleColor.White))
+                .ToList();
+            items.Add((L.T("+ Добавить исключение (путь, слово или маска *.ext)", "+ Add exclusion (path, substring, or *.ext)"), ConsoleColor.Green));
+            items.Add((L.T("Назад", "Back"), ConsoleColor.DarkGray));
 
-            for (int i = 0; i < settings.ExcludedPatterns.Count; i++)
-                Console.WriteLine($"  {i + 1,2}. {settings.ExcludedPatterns[i]}");
+            int choice = UiHelpers.ShowArrowMenu(
+                L.T("ОЧИСТКА СИСТЕМЫ", "SYSTEM CLEANER"),
+                L.T("Белый список (Исключения)", "Exclusions Whitelist"),
+                isAdmin,
+                items,
+                ref sel,
+                infoLine: L.T("Выберите правило для удаления или добавьте новое:", "Select rule to remove or add a new one:"));
 
-            if (settings.ExcludedPatterns.Count == 0)
-                Console.WriteLine(L.T("  (список пуст)", "  (empty)"));
+            if (choice == -1 || choice == items.Count - 1) return;
 
-            Console.WriteLine();
-            UiHelpers.WriteMenuOption("1", L.T("Добавить исключение (путь, часть имени или маска *.ext)", "Add exclusion (path, substring, or *.ext)"));
-            UiHelpers.WriteMenuOption("2", L.T("Удалить исключение по номеру", "Remove exclusion by number"));
-            UiHelpers.WriteMenuOption("0", L.T("Назад", "Back"), ConsoleColor.DarkGray);
-
-            Console.Write(L.T("\n  Выбор: ", "\n  Choice: "));
-            string? input = Console.ReadLine()?.Trim();
-            if (input is null || input == "0") return;
-
-            if (input == "1")
+            if (choice == items.Count - 2)
             {
-                Console.Write(L.T("  Введите шаблон/путь: ", "  Enter pattern/path: "));
+                Console.Write(L.T("\n  Введите шаблон/путь: ", "\n  Enter pattern/path: "));
                 string? pat = Console.ReadLine()?.Trim();
                 if (!string.IsNullOrWhiteSpace(pat) && !settings.ExcludedPatterns.Contains(pat, StringComparer.OrdinalIgnoreCase))
                 {
@@ -345,45 +341,48 @@ public static class CleanerMenu
                     CleaningEngine.SaveSettings(settings, categories);
                 }
             }
-            else if (input == "2")
+            else if (choice >= 0 && choice < settings.ExcludedPatterns.Count)
             {
-                Console.Write(L.T("  Введите номер для удаления: ", "  Enter number to remove: "));
-                if (int.TryParse(Console.ReadLine()?.Trim(), out int idx) && idx >= 1 && idx <= settings.ExcludedPatterns.Count)
-                {
-                    settings.ExcludedPatterns.RemoveAt(idx - 1);
-                    CleaningEngine.SaveSettings(settings, categories);
-                }
+                settings.ExcludedPatterns.RemoveAt(choice);
+                CleaningEngine.SaveSettings(settings, categories);
             }
         }
     }
 
     private static void RunToolsMenu(bool isAdmin)
     {
+        int sel = 0;
         while (true)
         {
-            UiHelpers.DrawHeader(L.T("ОЧИСТКА СИСТЕМЫ", "SYSTEM CLEANER"), L.T("Планировщик и инструменты Windows", "Scheduler & Windows Tools"), isAdmin);
-
             bool taskExists = SystemTools.IsScheduledTaskExists();
-            Console.Write(L.T("  Автоочистка по расписанию: ", "  Scheduled auto-clean: "));
-            UiHelpers.WriteColored(
-                taskExists ? L.T("ВКЛЮЧЕНА (раз в неделю, Вс 12:00)\n\n", "ENABLED (weekly, Sun 12:00)\n\n") : L.T("ВЫКЛЮЧЕНА\n\n", "DISABLED\n\n"),
-                taskExists ? ConsoleColor.Green : ConsoleColor.DarkGray);
+            string schedInfo = L.T("Автоочистка по расписанию: ", "Scheduled auto-clean: ") +
+                               (taskExists ? L.T("ВКЛЮЧЕНА (Вс 12:00)", "ENABLED (Sun 12:00)") : L.T("ВЫКЛЮЧЕНА", "DISABLED"));
 
-            UiHelpers.WriteMenuOption("1", taskExists
-                ? L.T("Удалить задачу автоочистки из Планировщика Windows", "Remove auto-clean task from Task Scheduler")
-                : L.T("Создать еженедельную автоочистку в Планировщике Windows", "Create weekly auto-clean task in Task Scheduler") + (isAdmin ? "" : L.T(" [Нужен Админ]", " [Admin]")));
-            UiHelpers.WriteMenuOption("2", L.T("Очистка хранилища компонентов WinSxS (DISM)", "Clean WinSxS component store (DISM)") + (isAdmin ? "" : L.T(" [Нужен Админ]", " [Admin]")));
-            UiHelpers.WriteMenuOption("3", L.T("Сброс кэша DNS (ipconfig /flushdns)", "Flush DNS cache (ipconfig /flushdns)"));
-            UiHelpers.WriteMenuOption("4", L.T("Открыть стандартную «Очистку диска» Windows (cleanmgr)", "Open Windows Disk Cleanup (cleanmgr)"));
-            UiHelpers.WriteMenuOption("0", L.T("Назад", "Back"), ConsoleColor.DarkGray);
-
-            Console.Write(L.T("\n  Выберите инструмент: ", "\n  Select tool: "));
-            string? input = Console.ReadLine()?.Trim();
-            if (input is null) return;
-
-            switch (input)
+            var items = new List<(string Label, ConsoleColor Color)>
             {
-                case "1":
+                (taskExists
+                    ? L.T("Удалить задачу автоочистки из Планировщика Windows", "Remove auto-clean task from Task Scheduler")
+                    : L.T("Создать еженедельную автоочистку в Планировщике Windows", "Create weekly auto-clean task in Task Scheduler") + (isAdmin ? "" : L.T(" [Нужен Админ]", " [Admin]")),
+                    taskExists ? ConsoleColor.Yellow : ConsoleColor.Green),
+                (L.T("Очистка хранилища компонентов WinSxS (DISM)", "Clean WinSxS component store (DISM)") + (isAdmin ? "" : L.T(" [Нужен Админ]", " [Admin]")), ConsoleColor.White),
+                (L.T("Сброс кэша DNS (ipconfig /flushdns)", "Flush DNS cache (ipconfig /flushdns)"), ConsoleColor.White),
+                (L.T("Открыть стандартную «Очистку диска» Windows (cleanmgr)", "Open Windows Disk Cleanup (cleanmgr)"), ConsoleColor.White),
+                (L.T("Назад", "Back"), ConsoleColor.DarkGray)
+            };
+
+            int choice = UiHelpers.ShowArrowMenu(
+                L.T("ОЧИСТКА СИСТЕМЫ", "SYSTEM CLEANER"),
+                L.T("Планировщик и инструменты Windows", "Scheduler & Windows Tools"),
+                isAdmin,
+                items,
+                ref sel,
+                infoLine: schedInfo);
+
+            if (choice == -1 || choice == items.Count - 1) return;
+
+            switch (choice)
+            {
+                case 0:
                     if (taskExists)
                     {
                         var res = SystemTools.DeleteScheduledTask();
@@ -398,7 +397,7 @@ public static class CleanerMenu
                     }
                     UiHelpers.Pause();
                     break;
-                case "2":
+                case 1:
                     if (!isAdmin)
                     {
                         UiHelpers.WriteColored(L.T("\n  Для DISM требуются права Администратора!\n", "\n  Administrator rights required for DISM!\n"), ConsoleColor.Red);
@@ -409,17 +408,15 @@ public static class CleanerMenu
                     RunShellTool("dism.exe", "/Online /Cleanup-Image /StartComponentCleanup");
                     UiHelpers.Pause();
                     break;
-                case "3":
+                case 2:
                     Console.WriteLine();
                     RunShellTool("ipconfig.exe", "/flushdns");
                     UiHelpers.Pause();
                     break;
-                case "4":
+                case 3:
                     try { Process.Start(new ProcessStartInfo("cleanmgr.exe") { UseShellExecute = true }); }
                     catch (Exception ex) { UiHelpers.WriteColored($"\n  {ex.Message}\n", ConsoleColor.Red); UiHelpers.Pause(); }
                     break;
-                case "0":
-                    return;
             }
         }
     }
