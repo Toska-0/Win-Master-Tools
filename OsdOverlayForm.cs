@@ -267,7 +267,9 @@ public sealed class OsdOverlayForm : Form
             h = Math.Max(24, (int)Math.Ceiling(lineHeight * _lines.Count) + 16);
         }
 
-        Rectangle screen = Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1920, 1080);
+        Rectangle screen = cfg.Position == OsdPosition.Custom
+            ? Screen.FromPoint(new Point(cfg.CustomX, cfg.CustomY)).Bounds
+            : (Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1920, 1080));
         int margin = 16;
 
         int x, y;
@@ -299,11 +301,13 @@ public sealed class OsdOverlayForm : Form
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
+            // При 0% используем alpha=1 (невидимо глазу, но позволяет перетаскивать оверлей мышкой)
+            int alpha = cfg.BackgroundOpacity > 0 ? Math.Clamp(cfg.BackgroundOpacity, 1, 255) : 1;
+            using (var bgBrush = new SolidBrush(Color.FromArgb(alpha, 14, 16, 22)))
+                g.FillRectangle(bgBrush, 0, 0, w, h);
+
             if (cfg.BackgroundOpacity > 0)
             {
-                int alpha = Math.Clamp(cfg.BackgroundOpacity, 1, 255);
-                using var bgBrush = new SolidBrush(Color.FromArgb(alpha, 14, 16, 22));
-                g.FillRectangle(bgBrush, 0, 0, w, h);
                 using var borderPen = new Pen(Color.FromArgb(Math.Min(255, alpha + 35), 70, 82, 105), 1);
                 g.DrawRectangle(borderPen, 0, 0, w - 1, h - 1);
             }

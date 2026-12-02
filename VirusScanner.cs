@@ -203,6 +203,7 @@ public static class VirusScanner
         bool dbExists = File.Exists(DbPath) && new FileInfo(DbPath).Length > 0;
         bool hasUpdates = !dbExists;
         string? remoteCommitSha = null;
+        string? apiError = null;
 
         try
         {
@@ -211,7 +212,6 @@ public static class VirusScanner
             http.DefaultRequestHeaders.UserAgent.ParseAdd($"Win11MasterTools/{AppConfig.CurrentVersion}");
             http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
-            // Лёгкий запрос последнего коммита репозитория баз (~1 КБ вместо зависающих HEAD-запросов)
             const string commitsApi = "https://api.github.com/repos/romainmarcoux/malicious-hash/commits/main?per_page=1";
             using var resp = http.GetAsync(commitsApi, cts.Token).GetAwaiter().GetResult();
             if (resp.IsSuccessStatusCode)
@@ -220,6 +220,10 @@ public static class VirusScanner
                 using var doc = System.Text.Json.JsonDocument.Parse(json);
                 if (doc.RootElement.TryGetProperty("sha", out var shaEl))
                     remoteCommitSha = shaEl.GetString();
+            }
+            else
+            {
+                apiError = $"HTTP {(int)resp.StatusCode}";
             }
 
             if (!string.IsNullOrEmpty(remoteCommitSha))
@@ -231,14 +235,18 @@ public static class VirusScanner
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            if (dbExists)
-            {
-                UiHelpers.WriteColored(L.T("\n  Нет подключения к сети. Используется локальная база.\n", "\n  No network connection. Using local database.\n"), ConsoleColor.Yellow);
-                if (pauseAfter) UiHelpers.Pause();
-                return false;
-            }
+            apiError = ex.Message;
+        }
+
+        if (!string.IsNullOrEmpty(apiError) && dbExists && !hasUpdates)
+        {
+            UiHelpers.WriteColored(L.T(
+                $"\n  Не удалось проверить обновления баз ({apiError}). Используется локальная база.\n",
+                $"\n  Could not check DB updates ({apiError}). Using local database.\n"), ConsoleColor.Yellow);
+            if (pauseAfter) UiHelpers.Pause();
+            return false;
         }
 
         if (!hasUpdates)
@@ -534,8 +542,12 @@ public static class VirusScanner
                             isThreat = true;
                             threats.Add(new ThreatMatch(file, hash, fi.Length));
                         }
+                        checkedCount++;
                     }
-                    checkedCount++;
+                    else
+                    {
+                        skippedCount++;
+                    }
                 }
                 catch
                 {
@@ -666,20 +678,27 @@ public static class VirusScanner
             Console.ResetColor();
         }
 
-        Console.WriteLine();
-        UiHelpers.WriteMenuOption("1", L.T("Поместить все найденные угрозы в Карантин (quarantine\\)", "Move all threats to Quarantine (quarantine\\)"));
-        UiHelpers.WriteMenuOption("2", L.T("Удалить все найденные угрозы в Корзину Windows", "Move all threats to Recycle Bin"));
-        UiHelpers.WriteMenuOption("3", L.T("Сохранить отчёт в файл", "Save report to file"));
-        UiHelpers.WriteMenuOption("0", L.T("Ничего не делать / Назад", "Do nothing / Back"), ConsoleColor.DarkGray);
+        var actItems = new List<(string Label, ConsoleColor Color)>
+        {
+            (L.T("Поместить все найденные угрозы в Карантин (quarantine\\)", "Move all threats to Quarantine (quarantine\\)"), ConsoleColor.Yellow),
+            (L.T("Удалить все найденные угрозы в Корзину Windows", "Move all threats to Recycle Bin"), ConsoleColor.Red),
+            (L.T("Сохранить отчёт в файл", "Save report to file"), ConsoleColor.Cyan),
+            (L.T("Ничего не делать / Назад", "Do nothing / Back"), ConsoleColor.DarkGray)
+        };
+        int actSel = 0;
+        int act = UiHelpers.ShowArrowMenu(
+            L.T("АНТИВИРУСНЫЙ СКАНЕР", "ANTIVIRUS SCANNER"),
+            L.T($"Обнаружено угроз: {threats.Count}", $"Threats detected: {threats.Count}"),
+            isAdmin,
+            actItems,
+            ref actSel);
 
-        Console.Write(L.T("\n  Выберите действие: ", "\n  Select action: "));
-        string? act = Console.ReadLine()?.Trim();
         switch (act)
         {
-            case "1":
+            case 0:
                 MoveToQuarantine(threats);
                 break;
-            case "2":
+            case 1:
                 if (UiHelpers.Confirm(L.T("Переместить все обнаруженные файлы в Корзину?", "Move all detected files to Recycle Bin?")))
                 {
                     int del = threats.Count(t => UiHelpers.MoveToRecycleBin(t.FilePath));
@@ -687,7 +706,7 @@ public static class VirusScanner
                     UiHelpers.Pause();
                 }
                 break;
-            case "3":
+            case 2:
                 SaveScanReport(threats);
                 break;
         }

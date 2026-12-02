@@ -122,12 +122,17 @@ internal static class Program
     private static void RunMasterMenu()
     {
         bool isAdmin = UiHelpers.IsAdministrator();
-        AppUpdater.AutoCheckOnStartup(isAdmin);
+        AppUpdater.StartBackgroundUpdateCheck();
 
         int selected = 0;
 
         while (true)
         {
+            var pending = AppUpdater.PendingUpdate;
+            string updateBadge = pending is not null
+                ? L.T($" [Доступна {pending.TagName}!]", $" [{pending.TagName} available!]")
+                : "";
+
             var items = new List<(string Id, string Label, ConsoleColor Color)>
             {
                 ("cleaner", L.T("Очистка системы и мусора (Win11 Cleaner)", "System & Junk Cleaner (Win11 Cleaner)"), ConsoleColor.Cyan),
@@ -139,7 +144,7 @@ internal static class Program
                 ("power_timer", L.T("Таймер автовыключения и спящего режима ПК", "PC Auto-Shutdown & Sleep Timer"), ConsoleColor.Yellow),
                 ("antivirus", L.T("Антивирусный сканер (онлайн-база SHA-256)", "Antivirus Scanner (Online SHA-256 DB)"), ConsoleColor.Red),
                 ("monitor", L.T("Игровой мониторинг / OSD-оверлей", "Game Monitor / OSD Overlay"), ConsoleColor.Green),
-                ("updates", L.T("Проверить обновления (приложение и базы)", "Check Updates (App & Virus DB)"), ConsoleColor.Cyan),
+                ("updates", L.T("Проверить обновления (приложение и базы)", "Check Updates (App & Virus DB)") + updateBadge, pending is not null ? ConsoleColor.Green : ConsoleColor.Cyan),
                 ("language", L.T("Язык / Language: Русский (переключить на EN)", "Language / Язык: English (switch to RU)"), ConsoleColor.Magenta)
             };
 
@@ -236,6 +241,7 @@ internal static class Program
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe",
                 $"/c timeout /t 2 /nobreak >nul & rmdir /s /q \"{installDir}\"")
             {
+                WorkingDirectory = Path.GetTempPath(),
                 UseShellExecute = false,
                 CreateNoWindow = true
             });

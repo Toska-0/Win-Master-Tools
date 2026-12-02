@@ -5,9 +5,9 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>Win11MasterTools_Setup_v1.5.2</AssemblyName>
-    <Version>1.5.2</Version>
-    <Description>Установщик Win 11 Master Tools v1.5.2</Description>
+    <AssemblyName>Win11MasterTools_Setup_v1.5.3</AssemblyName>
+    <Version>1.5.3</Version>
+    <Description>Установщик Win 11 Master Tools v1.5.3</Description>
   </PropertyGroup>
 
   <ItemGroup>

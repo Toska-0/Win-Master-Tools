@@ -17,34 +17,27 @@ public static class AppUpdater
     private static string LatestReleaseApi =>
         $"https://api.github.com/repos/{AppConfig.GitHubOwner}/{AppConfig.GitHubRepo}/releases/latest";
 
-    public static void AutoCheckOnStartup(bool isAdmin)
+    public static ReleaseInfo? PendingUpdate { get; private set; }
+
+    public static void StartBackgroundUpdateCheck()
     {
         if (!AppConfig.Current.AutoCheckAppUpdates || Console.IsInputRedirected)
             return;
 
-        try
+        Task.Run(() =>
         {
-            var release = FetchLatestRelease(timeoutSec: 3);
-            if (release is null) return;
-
-            if (Version.TryParse(AppConfig.CurrentVersion, out var current) && release.ParsedVersion > current)
+            try
             {
-                UiHelpers.DrawHeader(AppConfig.AppDisplayName, L.T("Доступно обновление!", "Update Available!"), isAdmin);
-                UiHelpers.WriteColored(
-                    L.T($"  Найдена новая версия: {release.TagName} (текущая: v{AppConfig.CurrentVersion})\n",
-                        $"  New version available: {release.TagName} (current: v{AppConfig.CurrentVersion})\n"),
-                    ConsoleColor.Green);
-
-                PrintReleaseNotes(release.ReleaseNotes);
-
-                if (!string.IsNullOrEmpty(release.InstallerUrl) &&
-                    UiHelpers.Confirm(L.T("Скачать и установить обновление сейчас?", "Download and install the update now?")))
+                var release = FetchLatestRelease(timeoutSec: 4);
+                if (release is not null &&
+                    Version.TryParse(AppConfig.CurrentVersion, out var current) &&
+                    release.ParsedVersion > current)
                 {
-                    DownloadAndInstallUpdate(release);
+                    PendingUpdate = release;
                 }
             }
-        }
-        catch { }
+            catch { }
+        });
     }
 
     public static void CheckAllUpdatesMenu(bool isAdmin)

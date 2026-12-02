@@ -68,8 +68,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "user_temp",
-                Name = "Временные файлы пользователя (%TEMP%)",
-                Description = "Временные файлы программ и установщиков текущего пользователя.",
+                Name = L.T("Временные файлы пользователя (%TEMP%)", "User Temporary Files (%TEMP%)"),
+                Description = L.T("Временные файлы программ и установщиков текущего пользователя.", "Temporary files of apps and installers for the current user."),
                 RequiresAdmin = false,
                 DefaultEnabled = true,
                 Targets = { new(userTemp, "*", true, true) }
@@ -77,8 +77,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "win_temp",
-                Name = "Системные временные файлы (Windows\\Temp)",
-                Description = "Временные файлы служб и системных процессов Windows.",
+                Name = L.T("Системные временные файлы (Windows\\Temp)", "System Temporary Files (Windows\\Temp)"),
+                Description = L.T("Временные файлы служб и системных процессов Windows.", "Temporary files of Windows services and system processes."),
                 RequiresAdmin = true,
                 DefaultEnabled = true,
                 Targets = { new(Path.Combine(winDir, "Temp"), "*", true, true) }
@@ -86,8 +86,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "recycle_bin",
-                Name = "Корзина (Recycle Bin)",
-                Description = "Полная очистка удалённых файлов в Корзине на всех дисках.",
+                Name = L.T("Корзина (Recycle Bin)", "Recycle Bin"),
+                Description = L.T("Полная очистка удалённых файлов в Корзине на всех дисках.", "Empty deleted files in the Recycle Bin across all drives."),
                 RequiresAdmin = false,
                 DefaultEnabled = true,
                 IsRecycleBin = true
@@ -95,8 +95,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "win_update_cache",
-                Name = "Кэш Центра обновления Windows",
-                Description = "SoftwareDistribution\\Download (с временной остановкой wuauserv/bits).",
+                Name = L.T("Кэш Центра обновления Windows", "Windows Update Cache"),
+                Description = L.T("SoftwareDistribution\\Download (с временной остановкой wuauserv/bits).", "SoftwareDistribution\\Download (temporarily pauses wuauserv/bits)."),
                 RequiresAdmin = true,
                 DefaultEnabled = true,
                 IsWindowsUpdate = true,
@@ -105,8 +105,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "delivery_opt",
-                Name = "Кэш оптимизации доставки (Delivery Optimization)",
-                Description = "Кэш P2P-загрузки обновлений Windows 11.",
+                Name = L.T("Кэш оптимизации доставки (Delivery Optimization)", "Delivery Optimization Cache"),
+                Description = L.T("Кэш P2P-загрузки обновлений Windows 11.", "P2P Windows 11 update download cache."),
                 RequiresAdmin = true,
                 DefaultEnabled = true,
                 Targets =
@@ -118,8 +118,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "thumbnails",
-                Name = "Кэш эскизов и иконок проводника",
-                Description = "Файлы thumbcache_*.db и iconcache_*.db (пересоздаются автоматически).",
+                Name = L.T("Кэш эскизов и иконок проводника", "Explorer Thumbnails & Icon Cache"),
+                Description = L.T("Файлы thumbcache_*.db и iconcache_*.db (пересоздаются автоматически).", "thumbcache_*.db and iconcache_*.db files (rebuilt automatically)."),
                 RequiresAdmin = false,
                 DefaultEnabled = true,
                 Targets =
@@ -131,8 +131,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "logs_dumps",
-                Name = "Логи, отчёты об ошибках и дампы памяти",
-                Description = "Журналы CBS, отчёты WER, файлы Minidump и CrashDumps.",
+                Name = L.T("Логи, отчёты об ошибках и дампы памяти", "Logs, Error Reports & Crash Dumps"),
+                Description = L.T("Журналы CBS, отчёты WER, файлы Minidump и CrashDumps.", "CBS logs, WER reports, Minidump and CrashDumps."),
                 RequiresAdmin = true,
                 DefaultEnabled = true,
                 Targets =
@@ -148,8 +148,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "uwp_store_cache",
-                Name = "Кэш Microsoft Store и UWP-приложений",
-                Description = "Папки LocalCache и TempState встроенных приложений Windows.",
+                Name = L.T("Кэш Microsoft Store и UWP-приложений", "Microsoft Store & UWP Apps Cache"),
+                Description = L.T("Папки LocalCache и TempState встроенных приложений Windows.", "LocalCache and TempState folders of Windows Store apps."),
                 RequiresAdmin = false,
                 DefaultEnabled = false,
                 Targets = BuildUwpTargets(localAppData)
@@ -157,8 +157,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "browser_cache",
-                Name = "Кэш браузеров (Edge, Chrome, Firefox, Yandex)",
-                Description = "Только временный кэш страниц и GPUCache. Пароли, куки и история НЕ удаляются.",
+                Name = L.T("Кэш браузеров (Edge, Chrome, Firefox, Yandex)", "Browser Cache (Edge, Chrome, Firefox, Yandex)"),
+                Description = L.T("Только временный кэш страниц и GPUCache. Пароли, куки и история НЕ удаляются.", "Temporary web/GPU cache only. Passwords, cookies, and history are kept."),
                 RequiresAdmin = false,
                 DefaultEnabled = false,
                 Targets = BuildBrowserCacheTargets(localAppData, appData)
@@ -166,8 +166,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "apps_launchers_cache",
-                Name = "Кэш мессенджеров и лаунчеров (Discord, Telegram, Steam, Epic)",
-                Description = "Только временный кэш интерфейса и медиафайлов, без логинов и переписок.",
+                Name = L.T("Кэш мессенджеров и лаунчеров (Discord, Telegram, Steam, Epic)", "Messengers & Launchers Cache (Discord, Telegram, Steam, Epic)"),
+                Description = L.T("Только временный кэш интерфейса и медиафайлов, без логинов и переписок.", "UI and media cache only, no logins or chats deleted."),
                 RequiresAdmin = false,
                 DefaultEnabled = false,
                 Targets = BuildLauncherTargets(localAppData, appData, programData)
@@ -175,8 +175,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "shader_cache",
-                Name = "Кэш шейдеров DirectX / NVIDIA / AMD",
-                Description = "Скомпилированные шейдеры игр и приложений (безопасно пересоздаются).",
+                Name = L.T("Кэш шейдеров DirectX / NVIDIA / AMD", "DirectX / NVIDIA / AMD Shader Cache"),
+                Description = L.T("Скомпилированные шейдеры игр и приложений (безопасно пересоздаются).", "Compiled game/app shaders (safely rebuilt on demand)."),
                 RequiresAdmin = false,
                 DefaultEnabled = false,
                 Targets =
@@ -190,8 +190,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "dev_cache",
-                Name = "Кэш разработчика (pip, npm, NuGet, winget, Gradle, Cargo)",
-                Description = "Локальные кэши загруженных пакетов и сборок.",
+                Name = L.T("Кэш разработчика (pip, npm, NuGet, winget, Gradle, Cargo)", "Developer Cache (pip, npm, NuGet, winget, Gradle, Cargo)"),
+                Description = L.T("Локальные кэши загруженных пакетов и сборок.", "Local package manager and build caches."),
                 RequiresAdmin = false,
                 DefaultEnabled = false,
                 Targets =
@@ -208,8 +208,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "prefetch",
-                Name = "Кэш ускорения запуска (Windows Prefetch)",
-                Description = "Файлы *.pf. Рекомендуется очищать только при проблемах с диском.",
+                Name = L.T("Кэш ускорения запуска (Windows Prefetch)", "Windows Prefetch Cache"),
+                Description = L.T("Файлы *.pf. Рекомендуется очищать только при проблемах с диском.", "*.pf files. Only recommended when troubleshooting."),
                 RequiresAdmin = true,
                 DefaultEnabled = false,
                 Targets = { new(Path.Combine(winDir, "Prefetch"), "*.pf", false, true) }
@@ -217,8 +217,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "print_spooler",
-                Name = "Очередь печати Windows (spool\\PRINTERS)",
-                Description = "Зависшие задания печати в C:\\Windows\\System32\\spool\\PRINTERS.",
+                Name = L.T("Очередь печати Windows (spool\\PRINTERS)", "Windows Print Spooler (spool\\PRINTERS)"),
+                Description = L.T("Зависшие задания печати в C:\\Windows\\System32\\spool\\PRINTERS.", "Stuck print jobs in C:\\Windows\\System32\\spool\\PRINTERS."),
                 RequiresAdmin = true,
                 DefaultEnabled = false,
                 Targets = { new(Path.Combine(winDir, "System32", "spool", "PRINTERS"), "*", false, false) }
@@ -226,8 +226,8 @@ public static class CleaningEngine
             new()
             {
                 Id = "windows_old",
-                Name = "Предыдущая версия Windows (C:\\Windows.old)",
-                Description = "Резервная копия после обновления Windows 11. Откат системы станет невозможен!",
+                Name = L.T("Предыдущая версия Windows (C:\\Windows.old)", "Previous Windows Installation (C:\\Windows.old)"),
+                Description = L.T("Резервная копия после обновления Windows 11. Откат системы станет невозможен!", "Backup after Windows 11 upgrade. Rollback will no longer be possible!"),
                 RequiresAdmin = true,
                 DefaultEnabled = false,
                 IsHighRisk = true,

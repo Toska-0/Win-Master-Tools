@@ -180,62 +180,59 @@ public static class StartupManager
 
     private static void RestoreFromBackup(bool isAdmin)
     {
+        int sel = 0;
         while (true)
         {
             var backup = LoadBackup();
-            UiHelpers.DrawHeader(L.T("МЕНЕДЖЕР АВТОЗАГРУЗКИ", "STARTUP MANAGER"), L.T("Восстановление из бэкапа", "Restore from Backup"), isAdmin);
-
             if (backup.Count == 0)
             {
+                UiHelpers.DrawHeader(L.T("МЕНЕДЖЕР АВТОЗАГРУЗКИ", "STARTUP MANAGER"), L.T("Восстановление из бэкапа", "Restore from Backup"), isAdmin);
                 Console.WriteLine(L.T("  Бэкап пуст (startup_backup.json не содержит записей).", "  Backup is empty."));
                 UiHelpers.Pause();
                 return;
             }
 
-            for (int i = 0; i < backup.Count; i++)
+            var menuItems = backup.Select(b => ($"[{b.Source}] {b.Name}", ConsoleColor.Cyan)).ToList();
+            menuItems.Add((L.T("Назад", "Back"), ConsoleColor.DarkGray));
+
+            int choice = UiHelpers.ShowArrowMenu(
+                L.T("МЕНЕДЖЕР АВТОЗАГРУЗКИ", "STARTUP MANAGER"),
+                L.T("Восстановление из бэкапа", "Restore from Backup"),
+                isAdmin,
+                menuItems,
+                ref sel);
+
+            if (choice == -1 || choice == menuItems.Count - 1) return;
+
+            var item = backup[choice];
+            if (item.Source.StartsWith("Startup"))
             {
-                Console.WriteLine($"  {i + 1,2}. [{backup[i].Source}] {backup[i].Name}");
-                Console.ForegroundColor = ConsoleColor.DarkGray;
-                Console.WriteLine($"      {backup[i].Command}");
-                Console.ResetColor();
-            }
-
-            Console.Write(L.T("\n  Введите номер для восстановления в реестр (или [0] Назад): ", "\n  Enter number to restore (or [0] Back): "));
-            string? raw = Console.ReadLine()?.Trim();
-            if (string.IsNullOrEmpty(raw) || raw == "0") return;
-
-            if (int.TryParse(raw, out int idx) && idx >= 1 && idx <= backup.Count)
-            {
-                var item = backup[idx - 1];
-                if (item.Source.StartsWith("Startup"))
-                {
-                    UiHelpers.WriteColored(L.T("\n  Ярлыки из папки Startup восстанавливаются из Корзины Windows.\n", "\n  Startup folder shortcuts can be restored from Recycle Bin.\n"), ConsoleColor.Yellow);
-                    UiHelpers.Pause();
-                    continue;
-                }
-                if (item.IsMachineWide && !isAdmin)
-                {
-                    UiHelpers.WriteColored(L.T("\n  Требуются права Администратора!\n", "\n  Administrator rights required!\n"), ConsoleColor.Red);
-                    UiHelpers.Pause();
-                    continue;
-                }
-
-                try
-                {
-                    var root = item.Source.StartsWith("HKLM") ? Registry.LocalMachine : Registry.CurrentUser;
-                    using var key = root.OpenSubKey(RunSubKey, true);
-                    key?.SetValue(item.Name, item.Command);
-
-                    backup.RemoveAt(idx - 1);
-                    File.WriteAllText(BackupPath, JsonSerializer.Serialize(backup, StartupJsonContext.Default.ListStartupItem), Encoding.UTF8);
-                    UiHelpers.WriteColored(L.T("\n  Восстановлено!\n", "\n  Restored!\n"), ConsoleColor.Green);
-                }
-                catch (Exception ex)
-                {
-                    UiHelpers.WriteColored($"\n  {ex.Message}\n", ConsoleColor.Red);
-                }
+                UiHelpers.WriteColored(L.T("\n  Ярлыки из папки Startup восстанавливаются из Корзины Windows.\n", "\n  Startup folder shortcuts can be restored from Recycle Bin.\n"), ConsoleColor.Yellow);
                 UiHelpers.Pause();
+                continue;
             }
+            if (item.IsMachineWide && !isAdmin)
+            {
+                UiHelpers.WriteColored(L.T("\n  Требуются права Администратора!\n", "\n  Administrator rights required!\n"), ConsoleColor.Red);
+                UiHelpers.Pause();
+                continue;
+            }
+
+            try
+            {
+                var root = item.Source.StartsWith("HKLM") ? Registry.LocalMachine : Registry.CurrentUser;
+                using var key = root.OpenSubKey(RunSubKey, true);
+                key?.SetValue(item.Name, item.Command);
+
+                backup.RemoveAt(choice);
+                File.WriteAllText(BackupPath, JsonSerializer.Serialize(backup, StartupJsonContext.Default.ListStartupItem), Encoding.UTF8);
+                UiHelpers.WriteColored(L.T("\n  Восстановлено!\n", "\n  Restored!\n"), ConsoleColor.Green);
+            }
+            catch (Exception ex)
+            {
+                UiHelpers.WriteColored($"\n  {ex.Message}\n", ConsoleColor.Red);
+            }
+            UiHelpers.Pause();
         }
     }
 
@@ -253,23 +250,22 @@ public static class StartupManager
             return;
         }
 
-        int showCount = Math.Min(25, services.Count);
-        Console.WriteLine(L.T($"\n  Найдено: {services.Count} (показано первые {showCount}):\n", $"\n  Found: {services.Count} (showing first {showCount}):\n"));
-        for (int i = 0; i < showCount; i++)
-        {
-            var s = services[i];
-            Console.ForegroundColor = s.State == "RUNNING" ? ConsoleColor.Green : ConsoleColor.DarkGray;
-            Console.Write($"  {i + 1,2}. [{s.State,-7}] ");
-            Console.ForegroundColor = ConsoleColor.White;
-            Console.WriteLine($"{s.Name} — {s.DisplayName}");
-            Console.ResetColor();
-        }
+        var svcList = services.Take(30).ToList();
+        var svcMenu = svcList.Select(s =>
+            ($"[{s.State,-7}] {s.Name} — {s.DisplayName}", s.State == "RUNNING" ? ConsoleColor.Green : ConsoleColor.DarkGray)).ToList();
+        svcMenu.Add((L.T("Назад", "Back"), ConsoleColor.DarkGray));
 
-        Console.Write(L.T("\n  Введите номер службы для управления (или [0] Назад): ", "\n  Enter service number (or [0] Back): "));
-        if (!int.TryParse(Console.ReadLine()?.Trim(), out int idx) || idx < 1 || idx > showCount)
-            return;
+        int sel = 0;
+        int idx = UiHelpers.ShowArrowMenu(
+            L.T("МЕНЕДЖЕР СЛУЖБ", "SERVICES MANAGER"),
+            L.T($"Найдено: {services.Count} (показано {svcList.Count})", $"Found: {services.Count} (showing {svcList.Count})"),
+            isAdmin,
+            svcMenu,
+            ref sel);
 
-        var svc = services[idx - 1];
+        if (idx == -1 || idx == svcMenu.Count - 1) return;
+
+        var svc = svcList[idx];
         if (!isAdmin)
         {
             UiHelpers.WriteColored(L.T("\n  Для управления службами требуются права Администратора!\n", "\n  Administrator rights required!\n"), ConsoleColor.Red);
@@ -277,23 +273,32 @@ public static class StartupManager
             return;
         }
 
-        Console.WriteLine($"\n  {svc.Name} ({svc.State})");
-        UiHelpers.WriteMenuOption("1", L.T("Запустить (net start)", "Start (net start)"));
-        UiHelpers.WriteMenuOption("2", L.T("Остановить (net stop)", "Stop (net stop)"));
-        UiHelpers.WriteMenuOption("3", L.T("Тип запуска: Авто (auto)", "Startup type: Auto"));
-        UiHelpers.WriteMenuOption("4", L.T("Тип запуска: Вручную (demand)", "Startup type: Manual (demand)"));
-        UiHelpers.WriteMenuOption("5", L.T("Тип запуска: Отключена (disabled)", "Startup type: Disabled"));
-        UiHelpers.WriteMenuOption("0", L.T("Отмена", "Cancel"));
+        var actItems = new List<(string Label, ConsoleColor Color)>
+        {
+            (L.T("Запустить (net start)", "Start (net start)"), ConsoleColor.Green),
+            (L.T("Остановить (net stop)", "Stop (net stop)"), ConsoleColor.Yellow),
+            (L.T("Тип запуска: Авто (auto)", "Startup type: Auto"), ConsoleColor.White),
+            (L.T("Тип запуска: Вручную (demand)", "Startup type: Manual (demand)"), ConsoleColor.White),
+            (L.T("Тип запуска: Отключена (disabled)", "Startup type: Disabled"), ConsoleColor.Red),
+            (L.T("Отмена", "Cancel"), ConsoleColor.DarkGray)
+        };
 
-        Console.Write(L.T("\n  Действие: ", "\n  Action: "));
-        string? act = Console.ReadLine()?.Trim();
+        int actSel = 0;
+        int act = UiHelpers.ShowArrowMenu(
+            L.T("МЕНЕДЖЕР СЛУЖБ", "SERVICES MANAGER"),
+            $"{svc.Name} ({svc.State})",
+            isAdmin,
+            actItems,
+            ref actSel);
+
         switch (act)
         {
-            case "1": UiHelpers.WriteColored(SystemTools.StartService(svc.Name) ? L.T("\n  Запущена.\n", "\n  Started.\n") : L.T("\n  Не удалось запустить.\n", "\n  Failed to start.\n"), ConsoleColor.Cyan); break;
-            case "2": UiHelpers.WriteColored(SystemTools.StopService(svc.Name) ? L.T("\n  Остановлена.\n", "\n  Stopped.\n") : L.T("\n  Не удалось остановить.\n", "\n  Failed to stop.\n"), ConsoleColor.Cyan); break;
-            case "3": RunSc($"config \"{svc.Name}\" start= auto"); break;
-            case "4": RunSc($"config \"{svc.Name}\" start= demand"); break;
-            case "5": RunSc($"config \"{svc.Name}\" start= disabled"); break;
+            case 0: UiHelpers.WriteColored(SystemTools.StartService(svc.Name) ? L.T("\n  Запущена.\n", "\n  Started.\n") : L.T("\n  Не удалось запустить.\n", "\n  Failed to start.\n"), ConsoleColor.Cyan); break;
+            case 1: UiHelpers.WriteColored(SystemTools.StopService(svc.Name) ? L.T("\n  Остановлена.\n", "\n  Stopped.\n") : L.T("\n  Не удалось остановить.\n", "\n  Failed to stop.\n"), ConsoleColor.Cyan); break;
+            case 2: RunSc($"config \"{svc.Name}\" start= auto"); break;
+            case 3: RunSc($"config \"{svc.Name}\" start= demand"); break;
+            case 4: RunSc($"config \"{svc.Name}\" start= disabled"); break;
+            default: return;
         }
         UiHelpers.Pause();
     }
@@ -313,11 +318,12 @@ public static class StartupManager
         var list = new List<ServiceEntry>();
         try
         {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             string queryArgs = string.IsNullOrEmpty(filter) ? "query state= active" : "query state= all";
             var psi = new ProcessStartInfo("sc.exe", queryArgs)
             {
                 RedirectStandardOutput = true,
-                StandardOutputEncoding = Encoding.UTF8,
+                StandardOutputEncoding = Encoding.GetEncoding(866),
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
