@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Text;
+using Microsoft.Win32;
 
 namespace Win11MasterTools.Setup;
 
@@ -8,7 +9,7 @@ internal static class Program
 {
     private const string AppName = "Win 11 Master Tools";
     private const string ExeName = "Win11MasterTools.exe";
-    private const string Version = "1.5.0";
+    private const string Version = "1.5.1";
 
     public static int Main(string[] args)
     {
@@ -55,6 +56,7 @@ internal static class Program
 
             ExtractEmbeddedExe(destExe);
             CreateShortcuts(destExe, installDir);
+            RegisterInWindowsApps(destExe, installDir);
 
             if (!silent)
             {
@@ -144,4 +146,25 @@ foreach ($p in @('{EscapePs(desktopLnk)}', '{EscapePs(startMenuLnk)}')) {{
     }
 
     private static string EscapePs(string s) => s.Replace("'", "''");
+
+    private static void RegisterInWindowsApps(string exePath, string installDir)
+    {
+        try
+        {
+            const string uninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Win11MasterTools";
+            using var key = Registry.CurrentUser.CreateSubKey(uninstallKey);
+            key.SetValue("DisplayName", AppName);
+            key.SetValue("DisplayVersion", Version);
+            key.SetValue("Publisher", "Toska-0");
+            key.SetValue("DisplayIcon", exePath);
+            key.SetValue("InstallLocation", installDir);
+            key.SetValue("UninstallString", $"\"{exePath}\" --uninstall");
+            key.SetValue("QuietUninstallString", $"\"{exePath}\" --uninstall /SILENT");
+            key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+            key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            long sizeKb = new FileInfo(exePath).Length / 1024;
+            key.SetValue("EstimatedSize", (int)Math.Min(int.MaxValue, sizeKb), RegistryValueKind.DWord);
+        }
+        catch { }
+    }
 }

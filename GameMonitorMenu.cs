@@ -4,6 +4,39 @@ namespace Win11Master;
 
 public static class GameMonitorMenu
 {
+    private static Thread? _overlayThread;
+    private static OsdOverlayForm? _overlayForm;
+    private static readonly object _overlayLock = new();
+
+    public static bool IsOverlayRunning
+    {
+        get
+        {
+            lock (_overlayLock)
+                return _overlayThread is not null && _overlayThread.IsAlive;
+        }
+    }
+
+    public static void StopOverlay()
+    {
+        OsdOverlayForm? form;
+        Thread? thread;
+        lock (_overlayLock)
+        {
+            form = _overlayForm;
+            thread = _overlayThread;
+        }
+
+        if (form is not null)
+        {
+            try { form.BeginInvoke(() => form.Close()); } catch { }
+        }
+        if (thread is not null && thread.IsAlive)
+        {
+            thread.Join(1500);
+        }
+    }
+
     public static void Run(bool isAdmin)
     {
         MonitorConfig.Load();
@@ -11,13 +44,21 @@ public static class GameMonitorMenu
 
         while (true)
         {
+            bool running = IsOverlayRunning;
             string info = isAdmin
                 ? L.T("Драйвер датчиков и ETW FPS активны (режим Администратора).", "Hardware driver & ETW FPS ready (Admin mode).")
                 : L.T("Запустите от Администратора для полного доступа к датчикам CPU и ETW FPS!", "Run as Administrator for full CPU temp & ETW FPS access!");
 
+            string statusBadge = running
+                ? L.T("OSD: ВКЛ (в фоне)", "OSD: ON (background)")
+                : $"OSD: {MonitorConfig.Current.Position}";
+
             var items = new List<(string Label, ConsoleColor Color)>
             {
-                (L.T("Запустить OSD-оверлей поверх игр", "Launch In-Game OSD Overlay"), ConsoleColor.Green),
+                (running
+                    ? L.T("Остановить OSD-оверлей", "Stop OSD Overlay")
+                    : L.T("Запустить OSD-оверлей поверх игр (работает в фоне)", "Launch In-Game OSD Overlay (runs in background)"),
+                    running ? ConsoleColor.Red : ConsoleColor.Green),
                 (L.T("Живой мониторинг датчиков в консоли (без оверлея)", "Live Console Telemetry (No overlay)"), ConsoleColor.Cyan),
                 (L.T("Настроить отображаемые датчики (FPS, GPU, CPU, RAM)", "Configure OSD Sensors (FPS, GPU, CPU, RAM)"), ConsoleColor.White),
                 (L.T("Внешний вид оверлея (позиция, шрифт, цвет, прозрачность)", "Overlay Appearance (Position, Font, Color, Opacity)"), ConsoleColor.White),
@@ -30,14 +71,17 @@ public static class GameMonitorMenu
                 isAdmin,
                 items,
                 ref selected,
-                extraStatus: $"OSD: {MonitorConfig.Current.Position}",
+                extraStatus: statusBadge,
                 infoLine: info);
 
             if (choice == -1 || choice == items.Count - 1) return;
 
             switch (choice)
             {
-                case 0: LaunchOverlay(isAdmin); break;
+                case 0:
+                    if (running) StopOverlay();
+                    else StartOverlayBackground();
+                    break;
                 case 1: RunConsoleTelemetry(isAdmin); break;
                 case 2: ConfigureSensors(isAdmin); break;
                 case 3: ConfigureAppearance(isAdmin); break;
@@ -45,76 +89,47 @@ public static class GameMonitorMenu
         }
     }
 
-    private static void LaunchOverlay(bool isAdmin)
+    private static void StartOverlayBackground()
     {
-        UiHelpers.DrawHeader(
-            L.T("ИГРОВОЙ МОНИТОРИНГ (OSD)", "GAME MONITOR (OSD)"),
-            L.T("Оверлей запущен", "Overlay Active"),
-            isAdmin);
-
-        Console.WriteLine(L.T("  Инициализация драйвера датчиков и ETW-счётчика кадров...", "  Initializing hardware sensors & ETW FPS counter..."));
-
-        using var sensors = new HardwareSensorEngine();
-        using var fps = new EtwFpsCounter();
-        fps.Start();
-
-        OsdOverlayForm? form = null;
-        using var formReady = new ManualResetEventSlim(false);
-        HardwareSnapshot? latestHw = null;
-        FpsSnapshot? latestFps = null;
-
-        var uiThread = new Thread(() =>
+        lock (_overlayLock)
         {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            form = new OsdOverlayForm(sensors, fps);
-            form.OnTelemetryUpdated = (hw, fp) =>
+            if (_overlayThread is not null && _overlayThread.IsAlive)
+                return;
+
+            using var ready = new ManualResetEventSlim(false);
+            _overlayThread = new Thread(() =>
             {
-                latestHw = hw;
-                latestFps = fp;
-            };
-            formReady.Set();
-            Application.Run(form);
-        });
-        uiThread.SetApartmentState(ApartmentState.STA);
-        uiThread.IsBackground = true;
-        uiThread.Start();
-
-        formReady.Wait(5000);
-
-        Console.WriteLine(L.T("\n  OSD-оверлей активен поверх окон и игр! Можно перетаскивать мышкой.", "\n  OSD Overlay is active! Drag it anywhere with the mouse."));
-        Console.WriteLine(L.T("  Горячие клавиши:", "  Hotkeys:"));
-        UiHelpers.WriteColored("    [F10] ", ConsoleColor.Cyan); Console.WriteLine(L.T("Скрыть / Показать оверлей", "Toggle OSD visibility"));
-        UiHelpers.WriteColored("    [F11] ", ConsoleColor.Cyan); Console.WriteLine(L.T("Сбросить статистику 1% Low / Avg FPS", "Reset 1% Low / Avg FPS stats"));
-        UiHelpers.WriteColored("    [F12] ", ConsoleColor.Cyan); Console.WriteLine(L.T("Закрыть оверлей", "Close overlay"));
-        UiHelpers.WriteColored("    [Esc] ", ConsoleColor.Yellow); Console.WriteLine(L.T("Остановить оверлей из консоли\n", "Stop overlay from console\n"));
-
-        while (uiThread.IsAlive)
-        {
-            if (!Console.IsInputRedirected && Console.KeyAvailable)
-            {
-                var k = Console.ReadKey(intercept: true).Key;
-                if (k == ConsoleKey.Escape || k == ConsoleKey.Q)
+                SharedTelemetryService.Acquire();
+                try
                 {
-                    try { form?.BeginInvoke(() => form.Close()); } catch { }
-                    break;
+                    Application.EnableVisualStyles();
+                    Application.SetCompatibleTextRenderingDefault(false);
+                    var form = new OsdOverlayForm();
+                    lock (_overlayLock) { _overlayForm = form; }
+                    ready.Set();
+                    Application.Run(form);
                 }
-            }
+                finally
+                {
+                    lock (_overlayLock)
+                    {
+                        _overlayForm = null;
+                        _overlayThread = null;
+                    }
+                    SharedTelemetryService.Release();
+                }
+            });
+            _overlayThread.SetApartmentState(ApartmentState.STA);
+            _overlayThread.IsBackground = true;
+            _overlayThread.Start();
 
-            if (!Console.IsOutputRedirected && latestHw is not null && latestFps is not null)
-            {
-                string fpsTxt = latestFps.IsEtwActive ? $"{latestFps.CurrentFps,3} FPS" : "ETW:Admin";
-                string gpuTxt = $"GPU: {latestHw.GpuTemp?.ToString("0") ?? "--"}°C {latestHw.GpuLoad?.ToString("0") ?? "--"}%";
-                string cpuTxt = $"CPU: {latestHw.CpuTemp?.ToString("0") ?? "--"}°C {latestHw.CpuLoad?.ToString("0") ?? "--"}%";
-                string appTxt = string.IsNullOrEmpty(latestFps.ActiveProcessName) ? "-" : latestFps.ActiveProcessName;
-                Console.Write($"\r  [{fpsTxt}]  {gpuTxt}  |  {cpuTxt}  |  App: {appTxt,-18}   ");
-            }
-
-            Thread.Sleep(300);
+            ready.Wait(3000);
         }
 
-        uiThread.Join(1500);
-        Console.WriteLine();
+        UiHelpers.WriteColored(L.T(
+            "\n  OSD-оверлей запущен в фоне! Можете выходить в главное меню или запускать игру.\n  Горячие клавиши: [F10] Скрыть/Показать | [F11] Сброс FPS | [F12] Закрыть\n",
+            "\n  OSD Overlay started in background! You can return to the main menu or launch a game.\n  Hotkeys: [F10] Toggle | [F11] Reset FPS | [F12] Close\n"), ConsoleColor.Green);
+        UiHelpers.Pause();
     }
 
     private static void RunConsoleTelemetry(bool isAdmin)
@@ -122,9 +137,7 @@ public static class GameMonitorMenu
         UiHelpers.DrawHeader(L.T("ИГРОВОЙ МОНИТОРИНГ (OSD)", "GAME MONITOR (OSD)"), L.T("Консольная телеметрия", "Console Telemetry"), isAdmin);
         Console.WriteLine(L.T("  Инициализация датчиков...\n", "  Initializing sensors...\n"));
 
-        using var sensors = new HardwareSensorEngine();
-        using var fps = new EtwFpsCounter();
-        fps.Start();
+        SharedTelemetryService.Acquire();
 
         if (!Console.IsOutputRedirected)
             try { Console.Clear(); Console.CursorVisible = false; } catch { }
@@ -137,11 +150,11 @@ public static class GameMonitorMenu
                 {
                     var k = Console.ReadKey(intercept: true).Key;
                     if (k == ConsoleKey.Escape || k == ConsoleKey.Q) break;
-                    if (k == ConsoleKey.R) fps.ResetStats();
+                    if (k == ConsoleKey.R) SharedTelemetryService.ResetFpsStats();
                 }
 
-                var hw = sensors.ReadSnapshot();
-                var fp = fps.GetSnapshot();
+                var hw = SharedTelemetryService.ReadHardware();
+                var fp = SharedTelemetryService.ReadFps();
 
                 if (!Console.IsOutputRedirected)
                 {
@@ -177,6 +190,7 @@ public static class GameMonitorMenu
         }
         finally
         {
+            SharedTelemetryService.Release();
             if (!Console.IsOutputRedirected)
                 try { Console.CursorVisible = true; } catch { }
         }

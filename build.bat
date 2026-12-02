@@ -8,7 +8,7 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-echo [2/2] Сборка установщика Win11MasterTools_Setup_v1.5.0.exe...
+echo [2/2] Сборка установщика Win11MasterTools_Setup_v1.5.1.exe...
 dotnet publish installer\Win11MasterTools.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial -o dist
 if %errorlevel% neq 0 (
     echo Ошибка сборки установщика!
@@ -19,5 +19,5 @@ if %errorlevel% neq 0 (
 echo.
 echo Готово! Файлы в папке dist\:
 echo   - dist\Win11MasterTools.exe
-echo   - dist\Win11MasterTools_Setup_v1.5.0.exe
+echo   - dist\Win11MasterTools_Setup_v1.5.1.exe
 pause

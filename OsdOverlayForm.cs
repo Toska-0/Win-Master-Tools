@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -13,15 +14,55 @@ public sealed class OsdOverlayForm : Form
     private const int WS_EX_TOOLWINDOW = 0x00000080;
     private const int WS_EX_NOACTIVATE = 0x08000000;
 
+    private const int ULW_ALPHA = 0x00000002;
+    private const byte AC_SRC_OVER = 0x00;
+    private const byte AC_SRC_ALPHA = 0x01;
+
     private const int VK_F10 = 0x79;
     private const int VK_F11 = 0x7A;
     private const int VK_F12 = 0x7B;
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SIZE { public int Width, Height; }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    private struct BLENDFUNCTION
+    {
+        public byte BlendOp;
+        public byte BlendFlags;
+        public byte SourceConstantAlpha;
+        public byte AlphaFormat;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UpdateLayeredWindow(
+        IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize,
+        IntPtr hdcSrc, ref POINT pprSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateCompatibleDC(IntPtr hDC);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteDC(IntPtr hdc);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr SelectObject(IntPtr hDC, IntPtr hObject);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr hObject);
+
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
 
-    private readonly HardwareSensorEngine _sensors;
-    private readonly EtwFpsCounter _fpsCounter;
     private readonly System.Windows.Forms.Timer _refreshTimer;
     private readonly System.Windows.Forms.Timer _hotkeyTimer;
 
@@ -34,20 +75,12 @@ public sealed class OsdOverlayForm : Form
 
     public Action<HardwareSnapshot, FpsSnapshot>? OnTelemetryUpdated;
 
-    public OsdOverlayForm(HardwareSensorEngine sensors, EtwFpsCounter fpsCounter)
+    public OsdOverlayForm()
     {
-        _sensors = sensors;
-        _fpsCounter = fpsCounter;
-
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
-        DoubleBuffered = true;
-
-        // Ключ прозрачности для чистого оверлея
-        BackColor = Color.FromArgb(1, 1, 1);
-        TransparencyKey = Color.FromArgb(1, 1, 1);
 
         _refreshTimer = new System.Windows.Forms.Timer
         {
@@ -74,6 +107,12 @@ public sealed class OsdOverlayForm : Form
     }
 
     protected override bool ShowWithoutActivation => true;
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        RenderLayeredBitmap();
+    }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
@@ -126,7 +165,7 @@ public sealed class OsdOverlayForm : Form
         bool f11 = (GetAsyncKeyState(VK_F11) & 0x8000) != 0;
         if (f11 && !_f11Down)
         {
-            _fpsCounter.ResetStats();
+            SharedTelemetryService.ResetFpsStats();
         }
         _f11Down = f11;
 
@@ -140,9 +179,12 @@ public sealed class OsdOverlayForm : Form
 
     private void RefreshData()
     {
-        var hw = _sensors.ReadSnapshot();
-        var fps = _fpsCounter.GetSnapshot();
+        var hw = SharedTelemetryService.ReadHardware();
+        var fps = SharedTelemetryService.ReadFps();
         OnTelemetryUpdated?.Invoke(hw, fps);
+
+        if (_osdVisible)
+            BringToFront();
 
         var cfg = MonitorConfig.Current;
         Color baseColor = ParseTextColor(cfg.TextColorName);
@@ -163,7 +205,6 @@ public sealed class OsdOverlayForm : Form
             _lines.Add(("FPS", fpsVal, Color.FromArgb(255, 220, 80)));
         }
 
-        // GPU
         var gpuParts = new List<string>();
         if (cfg.ShowGpuTemp && hw.GpuTemp.HasValue) gpuParts.Add($"{hw.GpuTemp.Value:0}°C");
         if (cfg.ShowGpuLoad && hw.GpuLoad.HasValue) gpuParts.Add($"{hw.GpuLoad.Value:0}%");
@@ -179,7 +220,6 @@ public sealed class OsdOverlayForm : Form
             _lines.Add(("VRAM", vram, baseColor));
         }
 
-        // CPU
         var cpuParts = new List<string>();
         if (cfg.ShowCpuTemp && hw.CpuTemp.HasValue) cpuParts.Add($"{hw.CpuTemp.Value:0}°C");
         if (cfg.ShowCpuLoad && hw.CpuLoad.HasValue) cpuParts.Add($"{hw.CpuLoad.Value:0}%");
@@ -187,7 +227,6 @@ public sealed class OsdOverlayForm : Form
         if (cpuParts.Count > 0)
             _lines.Add(("CPU", string.Join("  ", cpuParts), Color.FromArgb(100, 210, 255)));
 
-        // RAM
         if (cfg.ShowRam && hw.RamUsedGb.HasValue)
         {
             string ram = hw.RamAvailGb.HasValue
@@ -202,34 +241,42 @@ public sealed class OsdOverlayForm : Form
         if (_lines.Count == 0)
             _lines.Add(("OSD", L.T("Нет выбранных датчиков", "No sensors enabled"), Color.Gray));
 
-        UpdateBoundsAndRepaint();
+        RenderLayeredBitmap();
     }
 
-    private void UpdateBoundsAndRepaint()
+    private void RenderLayeredBitmap()
     {
+        if (!IsHandleCreated) return;
+
         var cfg = MonitorConfig.Current;
         using var font = new Font("Consolas", cfg.FontSize, FontStyle.Bold);
-        using var g = CreateGraphics();
 
-        float maxWidth = 0;
-        float lineHeight = font.GetHeight(g) + 3;
-        foreach (var (lbl, val, _) in _lines)
+        int w, h;
+        float lineHeight;
+        using (var tmp = new Bitmap(1, 1, PixelFormat.Format32bppPArgb))
+        using (var gMeasure = Graphics.FromImage(tmp))
         {
-            string full = $"{lbl,-5} {val}";
-            SizeF sz = g.MeasureString(full, font);
-            if (sz.Width > maxWidth) maxWidth = sz.Width;
+            float maxWidth = 0;
+            lineHeight = font.GetHeight(gMeasure) + 3;
+            foreach (var (lbl, val, _) in _lines)
+            {
+                SizeF sz = gMeasure.MeasureString($"{lbl,-5} {val}", font);
+                if (sz.Width > maxWidth) maxWidth = sz.Width;
+            }
+            w = Math.Max(40, (int)Math.Ceiling(maxWidth) + 24);
+            h = Math.Max(24, (int)Math.Ceiling(lineHeight * _lines.Count) + 16);
         }
-
-        int padX = 12;
-        int padY = 8;
-        int w = (int)Math.Ceiling(maxWidth) + padX * 2;
-        int h = (int)Math.Ceiling(lineHeight * _lines.Count) + padY * 2;
 
         Rectangle screen = Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1920, 1080);
         int margin = 16;
 
         int x, y;
-        if (cfg.Position == OsdPosition.Custom)
+        if (_dragging)
+        {
+            x = Left;
+            y = Top;
+        }
+        else if (cfg.Position == OsdPosition.Custom)
         {
             x = Math.Clamp(cfg.CustomX, screen.Left, Math.Max(screen.Left, screen.Right - w));
             y = Math.Clamp(cfg.CustomY, screen.Top, Math.Max(screen.Top, screen.Bottom - h));
@@ -245,43 +292,71 @@ public sealed class OsdOverlayForm : Form
                 : screen.Top + margin;
         }
 
-        if (!_dragging && (Width != w || Height != h || Left != x || Top != y))
+        using var bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(bmp))
         {
-            SetBounds(x, y, w, h);
+            g.Clear(Color.Transparent);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+
+            if (cfg.BackgroundOpacity > 0)
+            {
+                int alpha = Math.Clamp(cfg.BackgroundOpacity, 1, 255);
+                using var bgBrush = new SolidBrush(Color.FromArgb(alpha, 14, 16, 22));
+                g.FillRectangle(bgBrush, 0, 0, w, h);
+                using var borderPen = new Pen(Color.FromArgb(Math.Min(255, alpha + 35), 70, 82, 105), 1);
+                g.DrawRectangle(borderPen, 0, 0, w - 1, h - 1);
+            }
+
+            using var shadowBrush = new SolidBrush(Color.FromArgb(220, 0, 0, 0));
+            float ty = 8;
+            foreach (var (lbl, val, color) in _lines)
+            {
+                string line = $"{lbl,-5} {val}";
+                g.DrawString(line, font, shadowBrush, 13, ty + 1);
+                using var textBrush = new SolidBrush(color);
+                g.DrawString(line, font, textBrush, 12, ty);
+                ty += lineHeight;
+            }
         }
 
-        Invalidate();
+        ApplyLayeredBitmap(bmp, x, y);
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    private void ApplyLayeredBitmap(Bitmap bmp, int x, int y)
     {
-        base.OnPaint(e);
-        var cfg = MonitorConfig.Current;
+        IntPtr screenDc = GetDC(IntPtr.Zero);
+        IntPtr memDc = CreateCompatibleDC(screenDc);
+        IntPtr hBitmap = IntPtr.Zero;
+        IntPtr oldBitmap = IntPtr.Zero;
 
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-
-        if (cfg.BackgroundOpacity > 0)
+        try
         {
-            int alpha = Math.Clamp(cfg.BackgroundOpacity, 10, 255);
-            using var bgBrush = new SolidBrush(Color.FromArgb(alpha, 16, 18, 24));
-            e.Graphics.FillRectangle(bgBrush, 0, 0, Width, Height);
-            using var borderPen = new Pen(Color.FromArgb(Math.Min(255, alpha + 30), 60, 70, 90), 1);
-            e.Graphics.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
+            hBitmap = bmp.GetHbitmap(Color.FromArgb(0));
+            oldBitmap = SelectObject(memDc, hBitmap);
+
+            var topPos = new POINT { X = x, Y = y };
+            var size = new SIZE { Width = bmp.Width, Height = bmp.Height };
+            var srcPos = new POINT { X = 0, Y = 0 };
+            var blend = new BLENDFUNCTION
+            {
+                BlendOp = AC_SRC_OVER,
+                BlendFlags = 0,
+                SourceConstantAlpha = 255,
+                AlphaFormat = AC_SRC_ALPHA
+            };
+
+            UpdateLayeredWindow(Handle, screenDc, ref topPos, ref size, memDc, ref srcPos, 0, ref blend, ULW_ALPHA);
         }
-
-        using var font = new Font("Consolas", cfg.FontSize, FontStyle.Bold);
-        using var shadowBrush = new SolidBrush(Color.FromArgb(220, 0, 0, 0));
-        float lineHeight = font.GetHeight(e.Graphics) + 3;
-        float y = 8;
-
-        foreach (var (lbl, val, color) in _lines)
+        finally
         {
-            string line = $"{lbl,-5} {val}";
-            e.Graphics.DrawString(line, font, shadowBrush, 13, y + 1);
-            using var textBrush = new SolidBrush(color);
-            e.Graphics.DrawString(line, font, textBrush, 12, y);
-            y += lineHeight;
+            ReleaseDC(IntPtr.Zero, screenDc);
+            if (hBitmap != IntPtr.Zero)
+            {
+                SelectObject(memDc, oldBitmap);
+                DeleteObject(hBitmap);
+            }
+            DeleteDC(memDc);
         }
     }
 

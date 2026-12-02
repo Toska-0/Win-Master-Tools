@@ -35,6 +35,7 @@ internal static class Program
                 Console.WriteLine("  Win11MasterTools.exe --health         PC Health Check / Диагностика ПК");
                 Console.WriteLine("  Win11MasterTools.exe --sort-downloads Sort Downloads / Сортировка Загрузок");
                 Console.WriteLine("  Win11MasterTools.exe --scan <path>    Scan file or folder / Проверить файл или папку");
+                Console.WriteLine("  Win11MasterTools.exe --uninstall      Uninstall app / Удалить программу");
                 return 0;
 
             case "--analyze":
@@ -63,18 +64,53 @@ internal static class Program
                 return 0;
 
             case "--monitor-test":
-                using (var hw = new HardwareSensorEngine())
-                using (var fps = new EtwFpsCounter())
+                SharedTelemetryService.Acquire();
+                try
                 {
-                    fps.Start();
                     Thread.Sleep(800);
-                    var s = hw.ReadSnapshot();
-                    var f = fps.GetSnapshot();
+                    var s = SharedTelemetryService.ReadHardware();
+                    var f = SharedTelemetryService.ReadFps();
                     Console.WriteLine($"CPU: {s.CpuName} | Load={s.CpuLoad:0}% | Temp={s.CpuTemp:0}°C | Clock={s.CpuClock:0} MHz");
                     Console.WriteLine($"GPU: {s.GpuName} | Load={s.GpuLoad:0}% | Temp={s.GpuTemp:0}°C | Clock={s.GpuClock:0} MHz | VRAM={s.GpuVramUsedMb:0}/{s.GpuVramTotalMb:0} MB");
                     Console.WriteLine($"RAM: Used={s.RamUsedGb:0.0} GB | Avail={s.RamAvailGb:0.0} GB | Load={s.RamLoad:0}%");
                     Console.WriteLine($"ETW Active={f.IsEtwActive} | ActiveApp={f.ActiveProcessName} | FPS={f.CurrentFps}");
                 }
+                finally
+                {
+                    SharedTelemetryService.Release();
+                }
+                return 0;
+
+            case "--dump-sensors":
+                var comp = new LibreHardwareMonitor.Hardware.Computer
+                {
+                    IsCpuEnabled = true,
+                    IsGpuEnabled = true,
+                    IsMemoryEnabled = true
+                };
+                comp.Open();
+                foreach (var hw in comp.Hardware)
+                {
+                    hw.Update();
+                    Console.WriteLine($"=== {hw.HardwareType}: {hw.Name} ===");
+                    foreach (var s in hw.Sensors)
+                    {
+                        if (s.SensorType is LibreHardwareMonitor.Hardware.SensorType.Temperature
+                            or LibreHardwareMonitor.Hardware.SensorType.Load
+                            or LibreHardwareMonitor.Hardware.SensorType.Clock
+                            or LibreHardwareMonitor.Hardware.SensorType.Data
+                            or LibreHardwareMonitor.Hardware.SensorType.SmallData)
+                        {
+                            Console.WriteLine($"  [{s.SensorType,-11}] {s.Name,-30} = {s.Value}");
+                        }
+                    }
+                }
+                comp.Close();
+                return 0;
+
+            case "--uninstall":
+                bool silent = args.Any(a => a.Equals("/SILENT", StringComparison.OrdinalIgnoreCase) || a.Equals("/S", StringComparison.OrdinalIgnoreCase));
+                RunUninstall(silent);
                 return 0;
 
             default:
@@ -163,8 +199,51 @@ internal static class Program
                     UiHelpers.TryRestartAsAdmin();
                     break;
                 case "exit":
+                    GameMonitorMenu.StopOverlay();
                     return;
             }
+        }
+    }
+
+    private static void RunUninstall(bool silent)
+    {
+        if (!silent && !UiHelpers.Confirm(L.T(
+            $"Удалить {AppConfig.AppDisplayName} с компьютера?",
+            $"Uninstall {AppConfig.AppDisplayName} from this PC?")))
+            return;
+
+        try
+        {
+            VirusScanner.UninstallContextMenu();
+            SystemTools.DeleteScheduledTask();
+
+            string desktopLnk = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                $"{AppConfig.AppDisplayName}.lnk");
+            if (File.Exists(desktopLnk)) File.Delete(desktopLnk);
+
+            string startMenuDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                AppConfig.AppDisplayName);
+            if (Directory.Exists(startMenuDir)) Directory.Delete(startMenuDir, true);
+
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(
+                @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Win11MasterTools", false);
+
+            string installDir = AppContext.BaseDirectory.TrimEnd('\\');
+            Console.WriteLine(L.T("\n  Удаление завершается...", "\n  Completing uninstallation..."));
+
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe",
+                $"/c timeout /t 2 /nobreak >nul & rmdir /s /q \"{installDir}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error: {ex.Message}");
+            if (!silent) UiHelpers.Pause();
         }
     }
 }
