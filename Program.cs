@@ -62,6 +62,21 @@ internal static class Program
                 VirusScanner.ScanPathFromCli(args[1]);
                 return 0;
 
+            case "--monitor-test":
+                using (var hw = new HardwareSensorEngine())
+                using (var fps = new EtwFpsCounter())
+                {
+                    fps.Start();
+                    Thread.Sleep(800);
+                    var s = hw.ReadSnapshot();
+                    var f = fps.GetSnapshot();
+                    Console.WriteLine($"CPU: {s.CpuName} | Load={s.CpuLoad:0}% | Temp={s.CpuTemp:0}°C | Clock={s.CpuClock:0} MHz");
+                    Console.WriteLine($"GPU: {s.GpuName} | Load={s.GpuLoad:0}% | Temp={s.GpuTemp:0}°C | Clock={s.GpuClock:0} MHz | VRAM={s.GpuVramUsedMb:0}/{s.GpuVramTotalMb:0} MB");
+                    Console.WriteLine($"RAM: Used={s.RamUsedGb:0.0} GB | Avail={s.RamAvailGb:0.0} GB | Load={s.RamLoad:0}%");
+                    Console.WriteLine($"ETW Active={f.IsEtwActive} | ActiveApp={f.ActiveProcessName} | FPS={f.CurrentFps}");
+                }
+                return 0;
+
             default:
                 Console.WriteLine($"Unknown argument: {args[0]}. Use --help.");
                 return 1;
@@ -87,6 +102,7 @@ internal static class Program
                 ("empty_dirs", L.T("Автоудаление пустых папок", "Empty Folders Auto-Cleaner"), ConsoleColor.White),
                 ("power_timer", L.T("Таймер автовыключения и спящего режима ПК", "PC Auto-Shutdown & Sleep Timer"), ConsoleColor.Yellow),
                 ("antivirus", L.T("Антивирусный сканер (онлайн-база SHA-256)", "Antivirus Scanner (Online SHA-256 DB)"), ConsoleColor.Red),
+                ("monitor", L.T("Игровой мониторинг / OSD-оверлей", "Game Monitor / OSD Overlay"), ConsoleColor.Green),
                 ("updates", L.T("Проверить обновления (приложение и базы)", "Check Updates (App & Virus DB)"), ConsoleColor.Cyan),
                 ("language", L.T("Язык / Language: Русский (переключить на EN)", "Language / Язык: English (switch to RU)"), ConsoleColor.Magenta)
             };
@@ -103,7 +119,7 @@ internal static class Program
                 isAdmin,
                 displayItems,
                 ref selected,
-                extraStatus: L.T("Модулей: 8", "Modules: 8"),
+                extraStatus: L.T("Модулей: 9", "Modules: 9"),
                 infoLine: L.T("Выберите утилиту для запуска:", "Select a tool to launch:"));
 
             if (choice == -1) return;
@@ -133,6 +149,9 @@ internal static class Program
                     break;
                 case "antivirus":
                     VirusScanner.Run(isAdmin);
+                    break;
+                case "monitor":
+                    GameMonitorMenu.Run(isAdmin);
                     break;
                 case "updates":
                     AppUpdater.CheckAllUpdatesMenu(isAdmin);
