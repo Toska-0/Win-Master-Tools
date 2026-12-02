@@ -1,6 +1,7 @@
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Win32;
 
 namespace Win11Master;
 
@@ -28,6 +29,7 @@ public static class VirusScanner
         int selected = 0;
         while (true)
         {
+            bool ctxEnabled = IsContextMenuInstalled();
             string dbInfo = L.T($"База: {signatures.Count:N0} сигнатур", $"DB: {signatures.Count:N0} signatures");
             var items = new List<(string Label, ConsoleColor Color)>
             {
@@ -35,6 +37,9 @@ public static class VirusScanner
                 (L.T("Полная проверка (весь системный диск C:\\)", "Full Scan (System drive C:\\)"), ConsoleColor.Yellow),
                 (L.T("Выборочная проверка (указать папку)", "Custom Scan (Choose folder)"), ConsoleColor.White),
                 (L.T("Проверить и обновить базы вирусов", "Check & Update Virus Databases"), ConsoleColor.Green),
+                (L.T(
+                    $"Контекстное меню Windows (ПКМ на файл/папку): {(ctxEnabled ? "ВКЛ" : "ВЫКЛ")}",
+                    $"Windows Context Menu (Right-click file/folder): {(ctxEnabled ? "ON" : "OFF")}"), ConsoleColor.White),
                 (L.T("Назад в Мастер-меню", "Back to Master Menu"), ConsoleColor.DarkGray)
             };
 
@@ -70,8 +75,117 @@ public static class VirusScanner
                     CheckAndUpdateDatabases(isAdmin, pauseAfter: true);
                     signatures = LoadDatabaseFromDisk();
                     break;
+                case 4:
+                    ToggleContextMenu();
+                    break;
             }
         }
+    }
+
+    public static void ScanPathFromCli(string targetPath)
+    {
+        bool isAdmin = UiHelpers.IsAdministrator();
+        bool needInitial = !File.Exists(DbPath) || new FileInfo(DbPath).Length == 0;
+        var signatures = LoadOrDownloadDatabase(isAdmin, forceDownload: needInitial);
+
+        string clean = targetPath.Trim().Trim('"');
+        if (Directory.Exists(clean))
+        {
+            RunScan([clean], L.T($"Проверка: {clean}", $"Scan: {clean}"), signatures, isAdmin);
+            return;
+        }
+
+        if (File.Exists(clean))
+        {
+            UiHelpers.DrawHeader(
+                L.T("АНТИВИРУСНЫЙ СКАНЕР", "ANTIVIRUS SCANNER"),
+                L.T("Проверка файла", "File Scan"),
+                isAdmin);
+
+            Console.WriteLine(L.T($"  Файл: {clean}", $"  File: {clean}"));
+            try
+            {
+                var fi = new FileInfo(clean);
+                string hash = ComputeSha256(clean);
+                Console.WriteLine($"  SHA-256: {hash}\n");
+
+                if (signatures.Contains(hash))
+                {
+                    var match = new ThreatMatch(clean, hash, fi.Length);
+                    ShowScanResults(clean, false, 1, 0, fi.Length, [match], isAdmin);
+                }
+                else
+                {
+                    UiHelpers.WriteColored(L.T("  [OK] Угроз не обнаружено!\n", "  [OK] No threats detected!\n"), ConsoleColor.Green);
+                    UiHelpers.Pause();
+                }
+            }
+            catch (Exception ex)
+            {
+                UiHelpers.WriteColored($"\n  {ex.Message}\n", ConsoleColor.Red);
+                UiHelpers.Pause();
+            }
+            return;
+        }
+
+        UiHelpers.DrawHeader(L.T("АНТИВИРУСНЫЙ СКАНЕР", "ANTIVIRUS SCANNER"), "Error", isAdmin);
+        UiHelpers.WriteColored(L.T($"  Путь не найден: {clean}\n", $"  Path not found: {clean}\n"), ConsoleColor.Red);
+        UiHelpers.Pause();
+    }
+
+    private const string FileShellKey = @"Software\Classes\*\shell\Win11MasterScan";
+    private const string DirShellKey = @"Software\Classes\Directory\shell\Win11MasterScan";
+
+    public static bool IsContextMenuInstalled()
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(FileShellKey, false);
+            return k is not null;
+        }
+        catch { return false; }
+    }
+
+    public static void InstallContextMenu(string exePath)
+    {
+        string label = L.T("Проверить в Win 11 Master Tools", "Scan with Win 11 Master Tools");
+        string command = $"\"{exePath}\" --scan \"%1\"";
+
+        foreach (string sub in new[] { FileShellKey, DirShellKey })
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(sub);
+            key.SetValue("", label);
+            key.SetValue("Icon", exePath);
+            using var cmdKey = key.CreateSubKey("command");
+            cmdKey.SetValue("", command);
+        }
+    }
+
+    public static void UninstallContextMenu()
+    {
+        foreach (string sub in new[] { FileShellKey, DirShellKey })
+        {
+            try { Registry.CurrentUser.DeleteSubKeyTree(sub, false); } catch { }
+        }
+    }
+
+    private static void ToggleContextMenu()
+    {
+        if (IsContextMenuInstalled())
+        {
+            UninstallContextMenu();
+            UiHelpers.WriteColored(L.T("\n  Пункт удалён из контекстного меню Windows.\n", "\n  Removed from Windows context menu.\n"), ConsoleColor.Yellow);
+        }
+        else
+        {
+            string? exePath = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exePath))
+            {
+                InstallContextMenu(exePath);
+                UiHelpers.WriteColored(L.T("\n  Пункт добавлен в контекстное меню Windows (ПКМ по файлу или папке).\n", "\n  Added to Windows context menu (right-click file or folder).\n"), ConsoleColor.Green);
+            }
+        }
+        UiHelpers.Pause();
     }
 
     public static bool CheckAndUpdateDatabases(bool isAdmin, bool pauseAfter)

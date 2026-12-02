@@ -4,21 +4,24 @@ public static class EmptyFolderCleaner
 {
     public static void Run(bool isAdmin)
     {
-        string? root = UiHelpers.PromptFolderSelection("АВТОУДАЛЕНИЕ ПУСТЫХ ПАПОК", "Выбор папки", isAdmin);
+        string? root = UiHelpers.PromptFolderSelection(
+            L.T("АВТОУДАЛЕНИЕ ПУСТЫХ ПАПОК", "EMPTY FOLDERS CLEANER"),
+            L.T("Выбор папки", "Select Folder"),
+            isAdmin);
         if (root is null) return;
 
-        UiHelpers.DrawHeader("АВТОУДАЛЕНИЕ ПУСТЫХ ПАПОК", root, isAdmin);
-        Console.WriteLine("  Поиск пустых папок (включая вложенные пустые)...\n");
+        UiHelpers.DrawHeader(L.T("АВТОУДАЛЕНИЕ ПУСТЫХ ПАПОК", "EMPTY FOLDERS CLEANER"), root, isAdmin);
+        Console.WriteLine(L.T("  Поиск пустых папок (включая вложенные пустые)...\n", "  Searching for empty folders...\n"));
 
         var emptyDirs = FindEmptyDirectoriesBottomUp(root);
         if (emptyDirs.Count == 0)
         {
-            UiHelpers.WriteColored("  Пустые папки не найдены!\n", ConsoleColor.Green);
+            UiHelpers.WriteColored(L.T("  Пустые папки не найдены!\n", "  No empty folders found!\n"), ConsoleColor.Green);
             UiHelpers.Pause();
             return;
         }
 
-        UiHelpers.WriteColored($"  Найдено пустых папок: {emptyDirs.Count}\n\n", ConsoleColor.Cyan);
+        UiHelpers.WriteColored(L.T($"  Найдено пустых папок: {emptyDirs.Count}\n\n", $"  Empty folders found: {emptyDirs.Count}\n\n"), ConsoleColor.Cyan);
         foreach (string dir in emptyDirs.Take(15))
         {
             Console.ForegroundColor = ConsoleColor.DarkGray;
@@ -26,15 +29,12 @@ public static class EmptyFolderCleaner
             Console.ResetColor();
         }
         if (emptyDirs.Count > 15)
-        {
-            Console.WriteLine($"    ... и ещё {emptyDirs.Count - 15}");
-        }
+            Console.WriteLine(L.T($"    ... и ещё {emptyDirs.Count - 15}", $"    ... and {emptyDirs.Count - 15} more"));
 
-        if (!UiHelpers.Confirm($"Удалить все {emptyDirs.Count} пустых папок?"))
+        if (!UiHelpers.Confirm(L.T($"Удалить все {emptyDirs.Count} пустых папок?", $"Delete all {emptyDirs.Count} empty folders?")))
             return;
 
-        int deleted = 0;
-        int failed = 0;
+        int deleted = 0, failed = 0;
         foreach (string dir in emptyDirs)
         {
             try
@@ -45,13 +45,12 @@ public static class EmptyFolderCleaner
                     deleted++;
                 }
             }
-            catch
-            {
-                failed++;
-            }
+            catch { failed++; }
         }
 
-        UiHelpers.WriteColored($"\n  Удалено пустых папок: {deleted} (ошибок/занято: {failed}).\n", ConsoleColor.Green);
+        UiHelpers.WriteColored(L.T(
+            $"\n  Удалено пустых папок: {deleted} (ошибок/занято: {failed}).\n",
+            $"\n  Deleted empty folders: {deleted} (failed/locked: {failed}).\n"), ConsoleColor.Green);
         UiHelpers.Pause();
     }
 
@@ -63,14 +62,8 @@ public static class EmptyFolderCleaner
         void Traverse(string current, bool isRoot)
         {
             string[] subDirs;
-            try
-            {
-                subDirs = Directory.GetDirectories(current);
-            }
-            catch
-            {
-                return;
-            }
+            try { subDirs = Directory.GetDirectories(current); }
+            catch { return; }
 
             foreach (string sub in subDirs)
             {
@@ -81,9 +74,8 @@ public static class EmptyFolderCleaner
                         di.Attributes.HasFlag(FileAttributes.System) ||
                         di.Attributes.HasFlag(FileAttributes.Hidden) ||
                         di.Name.Equals(".git", StringComparison.OrdinalIgnoreCase))
-                    {
                         continue;
-                    }
+
                     Traverse(sub, isRoot: false);
                 }
                 catch { }
@@ -93,12 +85,8 @@ public static class EmptyFolderCleaner
 
             try
             {
-                bool hasFiles = Directory.EnumerateFiles(current).Any();
-                if (hasFiles) return;
-
-                bool hasNonEmptySubdir = Directory.EnumerateDirectories(current)
-                    .Any(d => !willBeEmpty.Contains(d));
-
+                if (Directory.EnumerateFiles(current).Any()) return;
+                bool hasNonEmptySubdir = Directory.EnumerateDirectories(current).Any(d => !willBeEmpty.Contains(d));
                 if (!hasNonEmptySubdir)
                 {
                     willBeEmpty.Add(current);

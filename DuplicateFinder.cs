@@ -7,11 +7,14 @@ public static class DuplicateFinder
 {
     public static void Run(bool isAdmin)
     {
-        string? folder = UiHelpers.PromptFolderSelection("ПОИСК ДУБЛИКАТОВ ФАЙЛОВ", "Выбор папки", isAdmin);
+        string? folder = UiHelpers.PromptFolderSelection(
+            L.T("ПОИСК ДУБЛИКАТОВ ФАЙЛОВ", "DUPLICATE FILES FINDER"),
+            L.T("Выбор папки", "Select Folder"),
+            isAdmin);
         if (folder is null) return;
 
-        UiHelpers.DrawHeader("ПОИСК ДУБЛИКАТОВ ФАЙЛОВ", folder, isAdmin);
-        Console.WriteLine("  Шаг 1/2: Сканирование размеров файлов...");
+        UiHelpers.DrawHeader(L.T("ПОИСК ДУБЛИКАТОВ ФАЙЛОВ", "DUPLICATE FILES FINDER"), folder, isAdmin);
+        Console.WriteLine(L.T("  Шаг 1/2: Сканирование размеров файлов...", "  Step 1/2: Scanning file sizes..."));
 
         var bySize = new Dictionary<long, List<FileInfo>>();
         int scanned = 0;
@@ -34,7 +37,7 @@ public static class DuplicateFinder
                         list.Add(fi);
                         scanned++;
                         if (scanned % 300 == 0 && !Console.IsOutputRedirected)
-                            Console.Write($"\r  Проверено файлов: {scanned}   ");
+                            Console.Write($"\r  {L.T("Проверено файлов", "Files scanned")}: {scanned}   ");
                     }
                     catch { }
                 }
@@ -54,17 +57,19 @@ public static class DuplicateFinder
         }
 
         Scan(folder);
-        Console.WriteLine($"\r  Проверено файлов: {scanned}        ");
+        Console.WriteLine($"\r  {L.T("Проверено файлов", "Files scanned")}: {scanned}        ");
 
         var candidates = bySize.Values.Where(g => g.Count > 1).ToList();
         if (candidates.Count == 0)
         {
-            UiHelpers.WriteColored("\n  Дубликаты не найдены!\n", ConsoleColor.Green);
+            UiHelpers.WriteColored(L.T("\n  Дубликаты не найдены!\n", "\n  No duplicates found!\n"), ConsoleColor.Green);
             UiHelpers.Pause();
             return;
         }
 
-        Console.WriteLine($"  Шаг 2/2: Сравнение SHA-256 ({candidates.Count} групп с одинаковым размером)...");
+        Console.WriteLine(L.T(
+            $"  Шаг 2/2: Сравнение SHA-256 ({candidates.Count} групп с одинаковым размером)...",
+            $"  Step 2/2: Comparing SHA-256 ({candidates.Count} size-matched groups)..."));
 
         var duplicateGroups = new List<List<FileInfo>>();
         int hashed = 0;
@@ -85,7 +90,7 @@ public static class DuplicateFinder
                     list.Add(fi);
                     hashed++;
                     if (hashed % 50 == 0 && !Console.IsOutputRedirected)
-                        Console.Write($"\r  Проверено хэшей: {hashed}   ");
+                        Console.Write($"\r  {L.T("Проверено хэшей", "Hashes computed")}: {hashed}   ");
                 }
                 catch { }
             }
@@ -100,7 +105,7 @@ public static class DuplicateFinder
 
         if (duplicateGroups.Count == 0)
         {
-            UiHelpers.WriteColored("  Дубликаты не найдены!\n", ConsoleColor.Green);
+            UiHelpers.WriteColored(L.T("  Дубликаты не найдены!\n", "  No duplicates found!\n"), ConsoleColor.Green);
             UiHelpers.Pause();
             return;
         }
@@ -112,14 +117,16 @@ public static class DuplicateFinder
         int totalDupFiles = duplicateGroups.Sum(g => g.Count - 1);
         long totalWastedBytes = duplicateGroups.Sum(g => g[0].Length * (g.Count - 1));
 
-        UiHelpers.WriteColored($"  Найдено групп дубликатов: {duplicateGroups.Count}\n", ConsoleColor.Cyan);
-        UiHelpers.WriteColored($"  Лишних копий: {totalDupFiles} ({UiHelpers.FormatBytes(totalWastedBytes)})\n\n", ConsoleColor.Yellow);
+        UiHelpers.WriteColored(L.T($"  Найдено групп дубликатов: {duplicateGroups.Count}\n", $"  Duplicate groups found: {duplicateGroups.Count}\n"), ConsoleColor.Cyan);
+        UiHelpers.WriteColored(L.T($"  Лишних копий: {totalDupFiles} ({UiHelpers.FormatBytes(totalWastedBytes)})\n\n", $"  Extra copies: {totalDupFiles} ({UiHelpers.FormatBytes(totalWastedBytes)})\n\n"), ConsoleColor.Yellow);
 
         int preview = Math.Min(8, duplicateGroups.Count);
         for (int i = 0; i < preview; i++)
         {
             var g = duplicateGroups[i];
-            Console.WriteLine($"  Группа {i + 1} ({UiHelpers.FormatBytes(g[0].Length)}, копий: {g.Count}):");
+            Console.WriteLine(L.T(
+                $"  Группа {i + 1} ({UiHelpers.FormatBytes(g[0].Length)}, копий: {g.Count}):",
+                $"  Group {i + 1} ({UiHelpers.FormatBytes(g[0].Length)}, copies: {g.Count}):"));
             foreach (var fi in g.Take(4))
             {
                 Console.ForegroundColor = ConsoleColor.DarkGray;
@@ -129,30 +136,24 @@ public static class DuplicateFinder
         }
 
         Console.WriteLine();
-        UiHelpers.WriteMenuOption("1", "Удалить лишние копии в Корзину (оставить самый СТАРЫЙ файл)");
-        UiHelpers.WriteMenuOption("2", "Удалить лишние копии в Корзину (оставить самый НОВЫЙ файл)");
-        UiHelpers.WriteMenuOption("3", "Сохранить полный список дубликатов в файл");
-        UiHelpers.WriteMenuOption("0", "Назад", ConsoleColor.DarkGray);
+        UiHelpers.WriteMenuOption("1", L.T("Удалить лишние копии в Корзину (оставить самый СТАРЫЙ файл)", "Move duplicates to Recycle Bin (keep OLDEST)"));
+        UiHelpers.WriteMenuOption("2", L.T("Удалить лишние копии в Корзину (оставить самый НОВЫЙ файл)", "Move duplicates to Recycle Bin (keep NEWEST)"));
+        UiHelpers.WriteMenuOption("3", L.T("Сохранить полный список дубликатов в файл", "Save full list to file"));
+        UiHelpers.WriteMenuOption("0", L.T("Назад", "Back"), ConsoleColor.DarkGray);
 
-        Console.Write("\n  Выбор: ");
+        Console.Write(L.T("\n  Выбор: ", "\n  Choice: "));
         string? choice = Console.ReadLine()?.Trim();
         switch (choice)
         {
-            case "1":
-                DeleteDuplicates(duplicateGroups, keepOldest: true);
-                break;
-            case "2":
-                DeleteDuplicates(duplicateGroups, keepOldest: false);
-                break;
-            case "3":
-                SaveReport(duplicateGroups);
-                break;
+            case "1": DeleteDuplicates(duplicateGroups, keepOldest: true); break;
+            case "2": DeleteDuplicates(duplicateGroups, keepOldest: false); break;
+            case "3": SaveReport(duplicateGroups); break;
         }
     }
 
     private static void DeleteDuplicates(List<List<FileInfo>> groups, bool keepOldest)
     {
-        if (!UiHelpers.Confirm("Переместить все лишние копии в Корзину Windows?"))
+        if (!UiHelpers.Confirm(L.T("Переместить все лишние копии в Корзину Windows?", "Move all duplicate copies to Recycle Bin?")))
             return;
 
         int deleted = 0;
@@ -174,7 +175,9 @@ public static class DuplicateFinder
             }
         }
 
-        UiHelpers.WriteColored($"\n  Перемещено в Корзину: {deleted} файлов ({UiHelpers.FormatBytes(freed)}).\n", ConsoleColor.Green);
+        UiHelpers.WriteColored(L.T(
+            $"\n  Перемещено в Корзину: {deleted} файлов ({UiHelpers.FormatBytes(freed)}).\n",
+            $"\n  Moved to Recycle Bin: {deleted} files ({UiHelpers.FormatBytes(freed)}).\n"), ConsoleColor.Green);
         UiHelpers.Pause();
     }
 
@@ -182,25 +185,24 @@ public static class DuplicateFinder
     {
         string path = Path.Combine(AppContext.BaseDirectory, $"duplicates_{DateTime.Now:yyyy-MM-dd_HH-mm}.txt");
         var sb = new StringBuilder();
-        sb.AppendLine($"Отчёт о дубликатах от {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        sb.AppendLine($"Duplicates report {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         sb.AppendLine(new string('=', 66));
 
         for (int i = 0; i < groups.Count; i++)
         {
             var g = groups[i];
-            sb.AppendLine($"\nГруппа #{i + 1} — {UiHelpers.FormatBytes(g[0].Length)} ({g.Count} шт.):");
-            foreach (var f in g)
-                sb.AppendLine($"  {f.FullName}");
+            sb.AppendLine($"\nGroup #{i + 1} — {UiHelpers.FormatBytes(g[0].Length)} ({g.Count} files):");
+            foreach (var f in g) sb.AppendLine($"  {f.FullName}");
         }
 
         try
         {
             File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
-            UiHelpers.WriteColored($"\n  Список сохранён: {path}\n", ConsoleColor.Green);
+            UiHelpers.WriteColored(L.T($"\n  Список сохранён: {path}\n", $"\n  List saved: {path}\n"), ConsoleColor.Green);
         }
         catch (Exception ex)
         {
-            UiHelpers.WriteColored($"\n  Ошибка: {ex.Message}\n", ConsoleColor.Red);
+            UiHelpers.WriteColored($"\n  {ex.Message}\n", ConsoleColor.Red);
         }
         UiHelpers.Pause();
     }
@@ -208,7 +210,6 @@ public static class DuplicateFinder
     private static string ComputeSha256(string filePath)
     {
         using var stream = File.OpenRead(filePath);
-        byte[] hash = SHA256.HashData(stream);
-        return Convert.ToHexString(hash);
+        return Convert.ToHexString(SHA256.HashData(stream));
     }
 }

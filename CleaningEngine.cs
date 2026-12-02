@@ -39,13 +39,17 @@ public static class CleaningEngine
 
     public static List<CleanupPreset> GetPresets() =>
     [
-        new("Быстрая безопасная", "Temp, Корзина, Эскизы, Логи и дампы сбоев",
+        new(L.T("Быстрая безопасная", "Quick Safe"),
+            L.T("Temp, Корзина, Эскизы, Логи и дампы сбоев", "Temp, Recycle Bin, Thumbnails, Logs & Crash Dumps"),
             ["user_temp", "win_temp", "recycle_bin", "thumbnails", "logs_dumps"]),
-        new("Глубокая системная", "Всё безопасное + Windows Update, Delivery Optimization, Store/UWP, Шейдеры",
+        new(L.T("Глубокая системная", "Deep System"),
+            L.T("Всё безопасное + Windows Update, Delivery Optimization, Store/UWP, Шейдеры", "Safe items + Windows Update, Delivery Optimization, Store/UWP, Shaders"),
             ["user_temp", "win_temp", "recycle_bin", "win_update_cache", "delivery_opt", "thumbnails", "logs_dumps", "uwp_store_cache", "shader_cache"]),
-        new("Игровая и браузеры", "Кэш браузеров, Steam/Discord/Telegram, Шейдеры, Корзина, Temp",
+        new(L.T("Игровая и браузеры", "Gaming & Browsers"),
+            L.T("Кэш браузеров, Steam/Discord/Telegram, Шейдеры, Корзина, Temp", "Browser cache, Steam/Discord/Telegram, Shaders, Recycle Bin, Temp"),
             ["user_temp", "recycle_bin", "browser_cache", "apps_launchers_cache", "shader_cache"]),
-        new("Для разработчика", "Кэш pip, npm, NuGet, winget, Gradle, Cargo + Temp и Корзина",
+        new(L.T("Для разработчика", "Developer"),
+            L.T("Кэш pip, npm, NuGet, winget, Gradle, Cargo + Temp и Корзина", "pip, npm, NuGet, winget, Gradle, Cargo caches + Temp & Recycle Bin"),
             ["user_temp", "recycle_bin", "dev_cache"])
     ];
 
@@ -445,7 +449,7 @@ public static class CleaningEngine
 
         if (category.RequiresAdmin && !isAdmin)
         {
-            stats.Note = "Требуются права администратора (пропущено)";
+            stats.Note = L.T("Требуются права администратора (пропущено)", "Administrator rights required (skipped)");
             return stats;
         }
 
@@ -728,7 +732,7 @@ public static class CleaningEngine
 
     public static string FormatBytes(long bytes)
     {
-        string[] units = { "Б", "КБ", "МБ", "ГБ", "ТБ" };
+        string[] units = L.IsEnglish ? ["B", "KB", "MB", "GB", "TB"] : ["Б", "КБ", "МБ", "ГБ", "ТБ"];
         double val = bytes;
         int unit = 0;
         while (val >= 1024 && unit < units.Length - 1)

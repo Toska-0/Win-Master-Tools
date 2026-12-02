@@ -17,56 +17,48 @@ public static class PowerTimer
         {
             var items = new List<(string Label, ConsoleColor Color)>
             {
-                ("Выключить ПК через N минут (системный таймер Windows)", ConsoleColor.Red),
-                ("Перезагрузить ПК через N минут (системный таймер Windows)", ConsoleColor.Yellow),
-                ("Перевести ПК в спящий режим (Sleep) через N минут", ConsoleColor.Cyan),
-                ("Перевести ПК в гибернацию (Hibernate) через N минут", ConsoleColor.White),
-                ("Отменить запланированное выключение / перезагрузку (shutdown /a)", ConsoleColor.Green),
-                ("Назад в Мастер-меню", ConsoleColor.DarkGray)
+                (L.T("Выключить ПК через N минут (системный таймер Windows)", "Shut down PC in N minutes (Windows timer)"), ConsoleColor.Red),
+                (L.T("Перезагрузить ПК через N минут (системный таймер Windows)", "Restart PC in N minutes (Windows timer)"), ConsoleColor.Yellow),
+                (L.T("Перевести ПК в спящий режим (Sleep) через N минут", "Put PC to Sleep in N minutes"), ConsoleColor.Cyan),
+                (L.T("Перевести ПК в гибернацию (Hibernate) через N минут", "Hibernate PC in N minutes"), ConsoleColor.White),
+                (L.T("Отменить запланированное выключение / перезагрузку (shutdown /a)", "Cancel scheduled shutdown / restart (shutdown /a)"), ConsoleColor.Green),
+                (L.T("Назад в Мастер-меню", "Back to Master Menu"), ConsoleColor.DarkGray)
             };
 
             int choice = UiHelpers.ShowArrowMenu(
-                "ТАЙМЕР ПИТАНИЯ ПК",
-                "Автовыключение и сон",
+                L.T("ТАЙМЕР ПИТАНИЯ ПК", "PC POWER TIMER"),
+                L.T("Автовыключение и сон", "Auto-Shutdown & Sleep"),
                 isAdmin,
                 items,
                 ref selected,
-                infoLine: "Выберите действие:");
+                infoLine: L.T("Выберите действие:", "Select action:"));
 
             if (choice == -1 || choice == items.Count - 1) return;
 
             switch (choice)
             {
-                case 0:
-                    ScheduleShutdown(reboot: false, isAdmin);
-                    break;
-                case 1:
-                    ScheduleShutdown(reboot: true, isAdmin);
-                    break;
-                case 2:
-                    RunLiveCountdown(hibernate: false, isAdmin);
-                    break;
-                case 3:
-                    RunLiveCountdown(hibernate: true, isAdmin);
-                    break;
-                case 4:
-                    CancelSystemShutdown();
-                    break;
+                case 0: ScheduleShutdown(reboot: false, isAdmin); break;
+                case 1: ScheduleShutdown(reboot: true, isAdmin); break;
+                case 2: RunLiveCountdown(hibernate: false, isAdmin); break;
+                case 3: RunLiveCountdown(hibernate: true, isAdmin); break;
+                case 4: CancelSystemShutdown(); break;
             }
         }
     }
 
     private static int? PromptMinutes(string actionTitle, bool isAdmin)
     {
-        UiHelpers.DrawHeader("ТАЙМЕР ПИТАНИЯ ПК", actionTitle, isAdmin);
-        Console.WriteLine("  Выберите готовый пункт (число 1-4) или введите своё время как «N min»:\n");
-        UiHelpers.WriteMenuOption("1", "15 минут");
-        UiHelpers.WriteMenuOption("2", "30 минут");
-        UiHelpers.WriteMenuOption("3", "60 минут (1 час)");
-        UiHelpers.WriteMenuOption("4", "120 минут (2 часа)");
-        UiHelpers.WriteMenuOption("0", "Отмена", ConsoleColor.DarkGray);
+        UiHelpers.DrawHeader(L.T("ТАЙМЕР ПИТАНИЯ ПК", "PC POWER TIMER"), actionTitle, isAdmin);
+        Console.WriteLine(L.T(
+            "  Выберите готовый пункт (число 1-4) или введите своё время как «N min»:\n",
+            "  Select a preset (1-4) or enter custom time as \"N min\":\n"));
+        UiHelpers.WriteMenuOption("1", L.T("15 минут", "15 minutes"));
+        UiHelpers.WriteMenuOption("2", L.T("30 минут", "30 minutes"));
+        UiHelpers.WriteMenuOption("3", L.T("60 минут (1 час)", "60 minutes (1 hour)"));
+        UiHelpers.WriteMenuOption("4", L.T("120 минут (2 часа)", "120 minutes (2 hours)"));
+        UiHelpers.WriteMenuOption("0", L.T("Отмена", "Cancel"), ConsoleColor.DarkGray);
 
-        Console.Write("\n  Ввод (пункт 1-4 или N min, например 5 min): ");
+        Console.Write(L.T("\n  Ввод (пункт 1-4 или N min, например 5 min): ", "\n  Input (item 1-4 or N min, e.g. 5 min): "));
         string? raw = Console.ReadLine()?.Trim();
         if (string.IsNullOrEmpty(raw) || raw == "0") return null;
 
@@ -81,7 +73,9 @@ public static class PowerTimer
 
         if (minutes <= 0 || minutes > 10080)
         {
-            UiHelpers.WriteColored("\n  Неверный формат. Введите пункт 1-4 или время в формате «N min» (от 1 до 10080).\n", ConsoleColor.Red);
+            UiHelpers.WriteColored(L.T(
+                "\n  Неверный формат. Введите пункт 1-4 или время в формате «N min» (от 1 до 10080).\n",
+                "\n  Invalid format. Enter 1-4 or time as \"N min\" (1 to 10080).\n"), ConsoleColor.Red);
             UiHelpers.Pause();
             return null;
         }
@@ -94,13 +88,9 @@ public static class PowerTimer
         string normalized = input.Trim().ToLowerInvariant();
         string? numberPart = null;
 
-        if (normalized.EndsWith("min"))
+        if (normalized.EndsWith("min") || normalized.EndsWith("мин"))
             numberPart = normalized[..^3].Trim();
-        else if (normalized.EndsWith("мин"))
-            numberPart = normalized[..^3].Trim();
-        else if (normalized.EndsWith("m"))
-            numberPart = normalized[..^1].Trim();
-        else if (normalized.EndsWith("м"))
+        else if (normalized.EndsWith("m") || normalized.EndsWith("м"))
             numberPart = normalized[..^1].Trim();
 
         if (numberPart is not null && int.TryParse(numberPart, out int m))
@@ -111,7 +101,7 @@ public static class PowerTimer
 
     private static void ScheduleShutdown(bool reboot, bool isAdmin)
     {
-        string title = reboot ? "Перезагрузка ПК" : "Выключение ПК";
+        string title = reboot ? L.T("Перезагрузка ПК", "Restart PC") : L.T("Выключение ПК", "Shut Down PC");
         int? minutes = PromptMinutes(title, isAdmin);
         if (minutes is null) return;
 
@@ -119,7 +109,9 @@ public static class PowerTimer
         string flag = reboot ? "/r" : "/s";
         DateTime targetTime = DateTime.Now.AddMinutes(minutes.Value);
 
-        if (!UiHelpers.Confirm($"{title} будет выполнено в {targetTime:HH:mm:ss} (через {minutes.Value} мин.). Запустить таймер?"))
+        if (!UiHelpers.Confirm(L.T(
+            $"{title} будет выполнено в {targetTime:HH:mm:ss} (через {minutes.Value} мин.). Запустить таймер?",
+            $"{title} will occur at {targetTime:HH:mm:ss} (in {minutes.Value} min). Start timer?")))
             return;
 
         try
@@ -137,18 +129,22 @@ public static class PowerTimer
 
             if (proc?.ExitCode == 0)
             {
-                UiHelpers.WriteColored($"\n  Таймер установлен! ПК {(reboot ? "перезагрузится" : "выключится")} в {targetTime:HH:mm:ss}.\n", ConsoleColor.Green);
-                Console.WriteLine("  Программу можно закрыть — системный таймер продолжит работу.");
-                Console.WriteLine("  Для отмены используйте пункт меню «Отменить запланированное выключение» или команду: shutdown /a");
+                UiHelpers.WriteColored(L.T(
+                    $"\n  Таймер установлен! ПК {(reboot ? "перезагрузится" : "выключится")} в {targetTime:HH:mm:ss}.\n",
+                    $"\n  Timer set! PC will {(reboot ? "restart" : "shut down")} at {targetTime:HH:mm:ss}.\n"), ConsoleColor.Green);
+                Console.WriteLine(L.T("  Программу можно закрыть — системный таймер продолжит работу.", "  You may close this window — the system timer will continue."));
+                Console.WriteLine(L.T("  Для отмены используйте пункт меню или команду: shutdown /a", "  To cancel, use the menu option or run: shutdown /a"));
             }
             else
             {
-                UiHelpers.WriteColored($"\n  Не удалось установить таймер (возможно, уже есть активный таймер). {err.Trim()}\n", ConsoleColor.Yellow);
+                UiHelpers.WriteColored(L.T(
+                    $"\n  Не удалось установить таймер (возможно, уже есть активный таймер). {err.Trim()}\n",
+                    $"\n  Failed to set timer (another timer may already be active). {err.Trim()}\n"), ConsoleColor.Yellow);
             }
         }
         catch (Exception ex)
         {
-            UiHelpers.WriteColored($"\n  Ошибка: {ex.Message}\n", ConsoleColor.Red);
+            UiHelpers.WriteColored($"\n  {ex.Message}\n", ConsoleColor.Red);
         }
 
         UiHelpers.Pause();
@@ -169,13 +165,13 @@ public static class PowerTimer
             proc?.WaitForExit(5000);
 
             if (proc?.ExitCode == 0)
-                UiHelpers.WriteColored("\n  Запланированное выключение / перезагрузка отменены!\n", ConsoleColor.Green);
+                UiHelpers.WriteColored(L.T("\n  Запланированное выключение / перезагрузка отменены!\n", "\n  Scheduled shutdown / restart cancelled!\n"), ConsoleColor.Green);
             else
-                UiHelpers.WriteColored("\n  Активный таймер выключения не найден.\n", ConsoleColor.Yellow);
+                UiHelpers.WriteColored(L.T("\n  Активный таймер выключения не найден.\n", "\n  No active shutdown timer found.\n"), ConsoleColor.Yellow);
         }
         catch (Exception ex)
         {
-            UiHelpers.WriteColored($"\n  Ошибка: {ex.Message}\n", ConsoleColor.Red);
+            UiHelpers.WriteColored($"\n  {ex.Message}\n", ConsoleColor.Red);
         }
 
         UiHelpers.Pause();
@@ -183,16 +179,16 @@ public static class PowerTimer
 
     private static void RunLiveCountdown(bool hibernate, bool isAdmin)
     {
-        string title = hibernate ? "Режим гибернации" : "Спящий режим (Sleep)";
+        string title = hibernate ? L.T("Режим гибернации", "Hibernate") : L.T("Спящий режим (Sleep)", "Sleep Mode");
         int? minutes = PromptMinutes(title, isAdmin);
         if (minutes is null) return;
 
         DateTime targetTime = DateTime.Now.AddMinutes(minutes.Value);
 
-        UiHelpers.DrawHeader("ТАЙМЕР ПИТАНИЯ ПК", $"Ожидание: {title}", isAdmin);
-        Console.WriteLine($"  ПК перейдёт в {(hibernate ? "гибернацию" : "спящий режим")} в {targetTime:HH:mm:ss}.");
-        Console.WriteLine("  Не закрывайте это окно, пока идёт отсчёт.");
-        UiHelpers.WriteColored("  [Esc] Отмена   [Enter] Перейти в сон прямо сейчас\n\n", ConsoleColor.DarkGray);
+        UiHelpers.DrawHeader(L.T("ТАЙМЕР ПИТАНИЯ ПК", "PC POWER TIMER"), title, isAdmin);
+        Console.WriteLine(L.T($"  Время срабатывания: {targetTime:HH:mm:ss}.", $"  Scheduled time: {targetTime:HH:mm:ss}."));
+        Console.WriteLine(L.T("  Не закрывайте это окно, пока идёт отсчёт.", "  Keep this window open during the countdown."));
+        UiHelpers.WriteColored(L.T("  [Esc] Отмена   [Enter] Перейти в сон прямо сейчас\n\n", "  [Esc] Cancel   [Enter] Sleep now\n\n"), ConsoleColor.DarkGray);
 
         while (true)
         {
@@ -201,31 +197,29 @@ public static class PowerTimer
                 break;
 
             if (!Console.IsOutputRedirected)
-                Console.Write($"\r  Осталось: {remaining:hh\\:mm\\:ss}   ");
+                Console.Write($"\r  {L.T("Осталось", "Remaining")}: {remaining:hh\\:mm\\:ss}   ");
 
             if (!Console.IsInputRedirected && Console.KeyAvailable)
             {
                 var key = Console.ReadKey(intercept: true).Key;
                 if (key == ConsoleKey.Escape)
                 {
-                    UiHelpers.WriteColored("\n\n  Таймер отменён.\n", ConsoleColor.Yellow);
+                    UiHelpers.WriteColored(L.T("\n\n  Таймер отменён.\n", "\n\n  Timer cancelled.\n"), ConsoleColor.Yellow);
                     UiHelpers.Pause();
                     return;
                 }
                 if (key == ConsoleKey.Enter)
-                {
                     break;
-                }
             }
 
             Thread.Sleep(250);
         }
 
-        UiHelpers.WriteColored($"\n\n  Перевод ПК в {(hibernate ? "гибернацию" : "спящий режим")}...\n", ConsoleColor.Cyan);
+        UiHelpers.WriteColored(L.T("\n\n  Перевод ПК в режим сна...\n", "\n\n  Entering power state...\n"), ConsoleColor.Cyan);
         bool ok = SetSuspendState(hibernate, forceCritical: false, disableWakeEvent: false);
         if (!ok)
         {
-            UiHelpers.WriteColored("  Не удалось перевести ПК в режим сна (проверьте настройки питания Windows).\n", ConsoleColor.Red);
+            UiHelpers.WriteColored(L.T("  Не удалось перевести ПК в режим сна.\n", "  Failed to enter sleep state.\n"), ConsoleColor.Red);
             UiHelpers.Pause();
         }
     }

@@ -34,6 +34,7 @@ internal static class Program
                 Console.WriteLine("  Win11MasterTools.exe --clean          Clean junk files / Очистка мусора");
                 Console.WriteLine("  Win11MasterTools.exe --health         PC Health Check / Диагностика ПК");
                 Console.WriteLine("  Win11MasterTools.exe --sort-downloads Sort Downloads / Сортировка Загрузок");
+                Console.WriteLine("  Win11MasterTools.exe --scan <path>    Scan file or folder / Проверить файл или папку");
                 return 0;
 
             case "--analyze":
@@ -50,6 +51,15 @@ internal static class Program
 
             case "--sort-downloads":
                 SmartSorter.Run(UiHelpers.IsAdministrator(), cliDefaultDownloads: true);
+                return 0;
+
+            case "--scan":
+                if (args.Length < 2)
+                {
+                    Console.WriteLine("Usage: Win11MasterTools.exe --scan <file_or_folder>");
+                    return 1;
+                }
+                VirusScanner.ScanPathFromCli(args[1]);
                 return 0;
 
             default:

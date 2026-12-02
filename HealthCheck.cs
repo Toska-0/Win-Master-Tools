@@ -42,59 +42,57 @@ public static class HealthCheck
     public static void Run(bool isAdmin, bool cliOnly = false)
     {
         if (!cliOnly)
-            UiHelpers.DrawHeader("ЭКСПРЕСС-ДИАГНОСТИКА ПК", "Health Check", isAdmin);
+            UiHelpers.DrawHeader(L.T("ЭКСПРЕСС-ДИАГНОСТИКА ПК", "PC EXPRESS HEALTH CHECK"), "Health Check", isAdmin);
 
         var report = new StringBuilder();
-        report.AppendLine($"Отчёт диагностики ПК от {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        report.AppendLine($"PC Health Report {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         report.AppendLine(new string('=', 66));
 
-        // 1. Система и аптайм
         TimeSpan uptime = TimeSpan.FromMilliseconds(Environment.TickCount64);
-        string sysBlock = $"  ОС:         {Environment.OSVersion}\n" +
-                          $"  ПК / Юзер:  {Environment.MachineName} / {Environment.UserName}\n" +
-                          $"  Потоки CPU: {Environment.ProcessorCount}\n" +
-                          $"  Аптайм:     {(int)uptime.TotalDays} дн. {uptime.Hours} ч. {uptime.Minutes} мин.";
+        string sysBlock = L.T(
+            $"  ОС:         {Environment.OSVersion}\n  ПК / Юзер:  {Environment.MachineName} / {Environment.UserName}\n  Потоки CPU: {Environment.ProcessorCount}\n  Аптайм:     {(int)uptime.TotalDays} дн. {uptime.Hours} ч. {uptime.Minutes} мин.",
+            $"  OS:         {Environment.OSVersion}\n  PC / User:  {Environment.MachineName} / {Environment.UserName}\n  CPU Threads:{Environment.ProcessorCount}\n  Uptime:     {(int)uptime.TotalDays}d {uptime.Hours}h {uptime.Minutes}m");
         Console.WriteLine(sysBlock);
         report.AppendLine(sysBlock);
 
-        // 2. Оперативная память
         var mem = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
         if (GlobalMemoryStatusEx(ref mem))
         {
-            string ramLine = $"  ОЗУ (RAM):  Занято {mem.dwMemoryLoad}% — свободно {UiHelpers.FormatBytes((long)mem.ullAvailPhys)} из {UiHelpers.FormatBytes((long)mem.ullTotalPhys)}";
+            string ramLine = L.T(
+                $"  ОЗУ (RAM):  Занято {mem.dwMemoryLoad}% — свободно {UiHelpers.FormatBytes((long)mem.ullAvailPhys)} из {UiHelpers.FormatBytes((long)mem.ullTotalPhys)}",
+                $"  RAM:        Used {mem.dwMemoryLoad}% — {UiHelpers.FormatBytes((long)mem.ullAvailPhys)} free of {UiHelpers.FormatBytes((long)mem.ullTotalPhys)}");
             UiHelpers.WriteColored($"\n{ramLine}\n", mem.dwMemoryLoad > 85 ? ConsoleColor.Yellow : ConsoleColor.Green);
             report.AppendLine(ramLine);
         }
 
-        // 3. Батарея (ноутбуки)
         if (GetSystemPowerStatus(out var pwr) && (pwr.BatteryFlag & 128) == 0)
         {
-            string ac = pwr.ACLineStatus == 1 ? "от сети" : "от батареи";
-            string pct = pwr.BatteryLifePercent <= 100 ? $"{pwr.BatteryLifePercent}%" : "н/д";
-            string batLine = $"  Батарея:    Заряд {pct} ({ac})";
+            string ac = pwr.ACLineStatus == 1 ? L.T("от сети", "AC power") : L.T("от батареи", "on battery");
+            string pct = pwr.BatteryLifePercent <= 100 ? $"{pwr.BatteryLifePercent}%" : "n/a";
+            string batLine = L.T($"  Батарея:    Заряд {pct} ({ac})", $"  Battery:    {pct} ({ac})");
             Console.WriteLine(batLine);
             report.AppendLine(batLine);
         }
 
-        // 4. Логические диски
-        Console.WriteLine("\n  Диски:");
-        report.AppendLine("\nДиски:");
+        Console.WriteLine(L.T("\n  Диски:", "\n  Drives:"));
+        report.AppendLine("\nDrives:");
         foreach (var d in DriveInfo.GetDrives())
         {
             if (!d.IsReady) continue;
             double freePct = d.TotalSize > 0 ? (double)d.AvailableFreeSpace / d.TotalSize * 100 : 0;
-            string line = $"    {d.Name,-4} [{d.DriveFormat,-5}] свободно {UiHelpers.FormatBytes(d.AvailableFreeSpace),10} из {UiHelpers.FormatBytes(d.TotalSize),10} ({freePct:0.0}%)";
+            string line = L.T(
+                $"    {d.Name,-4} [{d.DriveFormat,-5}] свободно {UiHelpers.FormatBytes(d.AvailableFreeSpace),10} из {UiHelpers.FormatBytes(d.TotalSize),10} ({freePct:0.0}%)",
+                $"    {d.Name,-4} [{d.DriveFormat,-5}] {UiHelpers.FormatBytes(d.AvailableFreeSpace),10} free of {UiHelpers.FormatBytes(d.TotalSize),10} ({freePct:0.0}%)");
             UiHelpers.WriteColored(line + "\n", freePct < 10 ? ConsoleColor.Red : ConsoleColor.White);
             report.AppendLine(line);
         }
 
-        // 5. Статус физических дисков (SMART / HealthStatus)
-        Console.WriteLine("\n  Состояние физических дисков (PowerShell Get-PhysicalDisk):");
-        report.AppendLine("\nФизические диски:");
+        Console.WriteLine(L.T("\n  Состояние физических дисков (PowerShell Get-PhysicalDisk):", "\n  Physical Disks Health (PowerShell Get-PhysicalDisk):"));
+        report.AppendLine("\nPhysical Disks:");
         string diskInfo = RunCapture("powershell.exe", "-NoProfile -Command \"Get-PhysicalDisk | ForEach-Object { '{0} | {1} | {2}' -f $_.FriendlyName, $_.MediaType, $_.HealthStatus }\"");
         if (string.IsNullOrWhiteSpace(diskInfo))
         {
-            Console.WriteLine("    (не удалось получить статус дисков)");
+            Console.WriteLine(L.T("    (не удалось получить статус дисков)", "    (unable to query physical disks)"));
         }
         else
         {
@@ -107,13 +105,12 @@ public static class HealthCheck
             }
         }
 
-        // 6. Последние критические ошибки в журнале System
-        Console.WriteLine("\n  Последние ошибки журнала System (уровень Critical/Error):");
-        report.AppendLine("\nПоследние ошибки System:");
+        Console.WriteLine(L.T("\n  Последние ошибки журнала System (уровень Critical/Error):", "\n  Recent System Event Log Errors (Critical/Error):"));
+        report.AppendLine("\nRecent System Errors:");
         string evtInfo = RunCapture("wevtutil.exe", "qe System /q:\"*[System[(Level=1 or Level=2)]]\" /c:5 /rd:true /f:text");
         if (string.IsNullOrWhiteSpace(evtInfo))
         {
-            UiHelpers.WriteColored("    Критических ошибок не найдено (или нет доступа).\n", ConsoleColor.Green);
+            UiHelpers.WriteColored(L.T("    Критических ошибок не найдено (или нет доступа).\n", "    No critical errors found (or access denied).\n"), ConsoleColor.Green);
         }
         else
         {
@@ -137,18 +134,18 @@ public static class HealthCheck
 
         if (cliOnly) return;
 
-        if (UiHelpers.Confirm("Сохранить отчёт диагностики в файл рядом с программой?"))
+        if (UiHelpers.Confirm(L.T("Сохранить отчёт диагностики в файл рядом с программой?", "Save health report to a file?")))
         {
             string fileName = $"health_report_{DateTime.Now:yyyy-MM-dd_HH-mm}.txt";
             string outPath = Path.Combine(AppContext.BaseDirectory, fileName);
             try
             {
                 File.WriteAllText(outPath, report.ToString(), Encoding.UTF8);
-                UiHelpers.WriteColored($"\n  Отчёт сохранён: {outPath}\n", ConsoleColor.Green);
+                UiHelpers.WriteColored(L.T($"\n  Отчёт сохранён: {outPath}\n", $"\n  Report saved: {outPath}\n"), ConsoleColor.Green);
             }
             catch (Exception ex)
             {
-                UiHelpers.WriteColored($"\n  Ошибка сохранения: {ex.Message}\n", ConsoleColor.Red);
+                UiHelpers.WriteColored($"\n  {ex.Message}\n", ConsoleColor.Red);
             }
             UiHelpers.Pause();
         }
@@ -172,9 +169,6 @@ public static class HealthCheck
             proc.WaitForExit(8000);
             return outStr;
         }
-        catch
-        {
-            return "";
-        }
+        catch { return ""; }
     }
 }

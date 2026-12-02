@@ -8,9 +8,10 @@
     <AssemblyName>Win11MasterTools</AssemblyName>
     <RootNamespace>Win11Master</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Authors>Toska-0</Authors>
     <Description>Win 11 Master Tools — набор консольных утилит для Windows 11</Description>
+    <DefaultItemExcludes>$(DefaultItemExcludes);installer\**</DefaultItemExcludes>
   </PropertyGroup>
 
 </Project>

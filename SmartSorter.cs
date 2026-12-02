@@ -4,56 +4,51 @@ public static class SmartSorter
 {
     private static readonly Dictionary<string, string> ExtensionMap = new(StringComparer.OrdinalIgnoreCase)
     {
-        // Изображения
-        [".jpg"] = "Изображения", [".jpeg"] = "Изображения", [".png"] = "Изображения",
-        [".gif"] = "Изображения", [".webp"] = "Изображения", [".bmp"] = "Изображения",
-        [".svg"] = "Изображения", [".ico"] = "Изображения", [".heic"] = "Изображения",
+        [".jpg"] = "Images", [".jpeg"] = "Images", [".png"] = "Images", [".gif"] = "Images",
+        [".webp"] = "Images", [".bmp"] = "Images", [".svg"] = "Images", [".ico"] = "Images", [".heic"] = "Images",
 
-        // Документы
-        [".pdf"] = "Документы", [".doc"] = "Документы", [".docx"] = "Документы",
-        [".xls"] = "Документы", [".xlsx"] = "Документы", [".ppt"] = "Документы",
-        [".pptx"] = "Документы", [".txt"] = "Документы", [".rtf"] = "Документы",
-        [".md"] = "Документы", [".csv"] = "Документы", [".epub"] = "Документы",
+        [".pdf"] = "Documents", [".doc"] = "Documents", [".docx"] = "Documents", [".xls"] = "Documents",
+        [".xlsx"] = "Documents", [".ppt"] = "Documents", [".pptx"] = "Documents", [".txt"] = "Documents",
+        [".rtf"] = "Documents", [".md"] = "Documents", [".csv"] = "Documents", [".epub"] = "Documents",
 
-        // Архивы
-        [".zip"] = "Архивы", [".rar"] = "Архивы", [".7z"] = "Архивы",
-        [".tar"] = "Архивы", [".gz"] = "Архивы", [".iso"] = "Архивы",
+        [".zip"] = "Archives", [".rar"] = "Archives", [".7z"] = "Archives", [".tar"] = "Archives", [".gz"] = "Archives", [".iso"] = "Archives",
 
-        // Установщики и программы
-        [".exe"] = "Установщики", [".msi"] = "Установщики", [".msix"] = "Установщики",
-        [".bat"] = "Установщики", [".cmd"] = "Установщики", [".ps1"] = "Установщики",
+        [".exe"] = "Installers", [".msi"] = "Installers", [".msix"] = "Installers", [".bat"] = "Installers", [".cmd"] = "Installers", [".ps1"] = "Installers",
 
-        // Видео
-        [".mp4"] = "Видео", [".mkv"] = "Видео", [".avi"] = "Видео",
-        [".mov"] = "Видео", [".webm"] = "Видео", [".wmv"] = "Видео",
+        [".mp4"] = "Videos", [".mkv"] = "Videos", [".avi"] = "Videos", [".mov"] = "Videos", [".webm"] = "Videos", [".wmv"] = "Videos",
 
-        // Аудио
-        [".mp3"] = "Аудио", [".wav"] = "Аудио", [".flac"] = "Аудио",
-        [".ogg"] = "Аудио", [".aac"] = "Аудио", [".m4a"] = "Аудио",
+        [".mp3"] = "Audio", [".wav"] = "Audio", [".flac"] = "Audio", [".ogg"] = "Audio", [".aac"] = "Audio", [".m4a"] = "Audio",
 
-        // Код и данные
-        [".json"] = "Код_и_данные", [".xml"] = "Код_и_данные", [".yaml"] = "Код_и_данные",
-        [".yml"] = "Код_и_данные", [".sql"] = "Код_и_данные", [".py"] = "Код_и_данные",
-        [".cs"] = "Код_и_данные", [".js"] = "Код_и_данные", [".html"] = "Код_и_данные"
+        [".json"] = "Code_Data", [".xml"] = "Code_Data", [".yaml"] = "Code_Data", [".yml"] = "Code_Data",
+        [".sql"] = "Code_Data", [".py"] = "Code_Data", [".cs"] = "Code_Data", [".js"] = "Code_Data", [".html"] = "Code_Data"
+    };
+
+    private static string TranslateBucket(string key) => L.IsEnglish ? key : key switch
+    {
+        "Images" => "Изображения",
+        "Documents" => "Документы",
+        "Archives" => "Архивы",
+        "Installers" => "Установщики",
+        "Videos" => "Видео",
+        "Audio" => "Аудио",
+        "Code_Data" => "Код_и_данные",
+        _ => "Прочее"
     };
 
     public static void Run(bool isAdmin, bool cliDefaultDownloads = false)
     {
         string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-        string? targetDir = cliDefaultDownloads
-            ? downloads
-            : SelectTargetFolder(downloads, isAdmin);
-
+        string? targetDir = cliDefaultDownloads ? downloads : SelectTargetFolder(downloads, isAdmin);
         if (targetDir is null || !Directory.Exists(targetDir)) return;
 
         bool byDate = false;
         if (!cliDefaultDownloads)
         {
-            UiHelpers.DrawHeader("УМНЫЙ СОРТИРОВЩИК", targetDir, isAdmin);
-            UiHelpers.WriteMenuOption("1", "Сортировать по типам файлов (Изображения, Документы, Архивы, Установщики...)");
-            UiHelpers.WriteMenuOption("2", "Сортировать по дате изменения (ГГГГ-ММ)");
-            UiHelpers.WriteMenuOption("0", "Назад", ConsoleColor.DarkGray);
-            Console.Write("\n  Выберите режим: ");
+            UiHelpers.DrawHeader(L.T("УМНЫЙ СОРТИРОВЩИК", "SMART SORTER"), targetDir, isAdmin);
+            UiHelpers.WriteMenuOption("1", L.T("Сортировать по типам файлов (Изображения, Документы, Архивы...)", "Sort by file type (Images, Documents, Archives...)"));
+            UiHelpers.WriteMenuOption("2", L.T("Сортировать по дате изменения (ГГГГ-ММ)", "Sort by modified date (YYYY-MM)"));
+            UiHelpers.WriteMenuOption("0", L.T("Назад", "Back"), ConsoleColor.DarkGray);
+            Console.Write(L.T("\n  Выберите режим: ", "\n  Select mode: "));
             string? mode = Console.ReadLine()?.Trim();
             if (mode == "0" || string.IsNullOrEmpty(mode)) return;
             byDate = mode == "2";
@@ -68,7 +63,7 @@ public static class SmartSorter
 
         if (files.Count == 0)
         {
-            UiHelpers.WriteColored("\n  В корне выбранной папки нет файлов для сортировки.\n", ConsoleColor.Yellow);
+            UiHelpers.WriteColored(L.T("\n  В корне выбранной папки нет файлов для сортировки.\n", "\n  No files to sort in the folder root.\n"), ConsoleColor.Yellow);
             if (!cliDefaultDownloads) UiHelpers.Pause();
             return;
         }
@@ -78,7 +73,7 @@ public static class SmartSorter
         {
             string bucket = byDate
                 ? fi.LastWriteTime.ToString("yyyy-MM")
-                : (ExtensionMap.TryGetValue(fi.Extension, out string? cat) ? cat : "Прочее");
+                : TranslateBucket(ExtensionMap.TryGetValue(fi.Extension, out string? cat) ? cat : "Other");
 
             if (!plan.TryGetValue(bucket, out var list))
             {
@@ -88,18 +83,17 @@ public static class SmartSorter
             list.Add(fi);
         }
 
-        Console.WriteLine($"\n  План сортировки ({files.Count} файлов):\n");
+        Console.WriteLine(L.T($"\n  План сортировки ({files.Count} файлов):\n", $"\n  Sorting plan ({files.Count} files):\n"));
         foreach (var kv in plan.OrderByDescending(x => x.Value.Count))
         {
             long sum = kv.Value.Sum(f => f.Length);
-            Console.WriteLine($"    → {kv.Key,-18} : {kv.Value.Count,4} файл. ({UiHelpers.FormatBytes(sum)})");
+            Console.WriteLine($"    → {kv.Key,-18} : {kv.Value.Count,4} ({UiHelpers.FormatBytes(sum)})");
         }
 
-        if (!cliDefaultDownloads && !UiHelpers.Confirm("Выполнить перемещение файлов?"))
+        if (!cliDefaultDownloads && !UiHelpers.Confirm(L.T("Выполнить перемещение файлов?", "Move files now?")))
             return;
 
-        int moved = 0;
-        int errors = 0;
+        int moved = 0, errors = 0;
         foreach (var kv in plan)
         {
             string destFolder = Path.Combine(targetDir, kv.Key);
@@ -109,33 +103,29 @@ public static class SmartSorter
             {
                 try
                 {
-                    string destPath = GetUniqueDestinationPath(destFolder, fi.Name);
-                    fi.MoveTo(destPath);
+                    fi.MoveTo(GetUniqueDestinationPath(destFolder, fi.Name));
                     moved++;
                 }
-                catch
-                {
-                    errors++;
-                }
+                catch { errors++; }
             }
         }
 
-        UiHelpers.WriteColored($"\n  Готово! Перемещено: {moved}, ошибок/занято: {errors}.\n", ConsoleColor.Green);
+        UiHelpers.WriteColored(L.T($"\n  Готово! Перемещено: {moved}, ошибок/занято: {errors}.\n", $"\n  Done! Moved: {moved}, errors/locked: {errors}.\n"), ConsoleColor.Green);
         if (!cliDefaultDownloads) UiHelpers.Pause();
     }
 
     private static string? SelectTargetFolder(string downloads, bool isAdmin)
     {
-        UiHelpers.DrawHeader("УМНЫЙ СОРТИРОВЩИК", "Выбор папки", isAdmin);
-        UiHelpers.WriteMenuOption("1", $"Папка «Загрузки» ({downloads})");
-        UiHelpers.WriteMenuOption("2", "Выбрать другую папку");
-        UiHelpers.WriteMenuOption("0", "Назад", ConsoleColor.DarkGray);
-        Console.Write("\n  Выбор: ");
+        UiHelpers.DrawHeader(L.T("УМНЫЙ СОРТИРОВЩИК", "SMART SORTER"), L.T("Выбор папки", "Select Folder"), isAdmin);
+        UiHelpers.WriteMenuOption("1", L.T($"Папка «Загрузки» ({downloads})", $"Downloads ({downloads})"));
+        UiHelpers.WriteMenuOption("2", L.T("Выбрать другую папку", "Choose another folder"));
+        UiHelpers.WriteMenuOption("0", L.T("Назад", "Back"), ConsoleColor.DarkGray);
+        Console.Write(L.T("\n  Выбор: ", "\n  Choice: "));
         string? c = Console.ReadLine()?.Trim();
         return c switch
         {
             "1" => downloads,
-            "2" => UiHelpers.PromptFolderSelection("УМНЫЙ СОРТИРОВЩИК", "Другая папка", isAdmin),
+            "2" => UiHelpers.PromptFolderSelection(L.T("УМНЫЙ СОРТИРОВЩИК", "SMART SORTER"), L.T("Другая папка", "Custom Folder"), isAdmin),
             _ => null
         };
     }

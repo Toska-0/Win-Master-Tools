@@ -204,14 +204,14 @@ public static class UiHelpers
         string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-        WriteMenuOption("1", $"Папка «Загрузки» ({downloads})");
-        WriteMenuOption("2", $"Папка «Документы» ({docs})");
-        WriteMenuOption("3", $"Рабочий стол ({desktop})");
-        WriteMenuOption("4", $"Профиль пользователя ({profile})");
-        WriteMenuOption("5", "Указать свой путь вручную");
-        WriteMenuOption("0", "Назад", ConsoleColor.DarkGray);
+        WriteMenuOption("1", L.T($"Папка «Загрузки» ({downloads})", $"Downloads ({downloads})"));
+        WriteMenuOption("2", L.T($"Папка «Документы» ({docs})", $"Documents ({docs})"));
+        WriteMenuOption("3", L.T($"Рабочий стол ({desktop})", $"Desktop ({desktop})"));
+        WriteMenuOption("4", L.T($"Профиль пользователя ({profile})", $"User Profile ({profile})"));
+        WriteMenuOption("5", L.T("Указать свой путь вручную", "Enter custom path"));
+        WriteMenuOption("0", L.T("Назад", "Back"), ConsoleColor.DarkGray);
 
-        Console.Write("\n  Выберите папку: ");
+        Console.Write(L.T("\n  Выберите папку: ", "\n  Select folder: "));
         string? choice = Console.ReadLine()?.Trim();
         if (string.IsNullOrEmpty(choice) || choice == "0") return null;
 
@@ -227,7 +227,7 @@ public static class UiHelpers
 
         if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
         {
-            WriteColored("\n  Указанная папка не существует.\n", ConsoleColor.Red);
+            WriteColored(L.T("\n  Указанная папка не существует.\n", "\n  The specified folder does not exist.\n"), ConsoleColor.Red);
             Pause();
             return null;
         }
@@ -237,7 +237,7 @@ public static class UiHelpers
 
     private static string? PromptCustomPath()
     {
-        Console.Write("  Введите путь к папке: ");
+        Console.Write(L.T("  Введите путь к папке: ", "  Enter folder path: "));
         return Console.ReadLine()?.Trim().Trim('"');
     }
 

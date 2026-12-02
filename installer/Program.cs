@@ -8,7 +8,7 @@ internal static class Program
 {
     private const string AppName = "Win 11 Master Tools";
     private const string ExeName = "Win11MasterTools.exe";
-    private const string Version = "1.0.0";
+    private const string Version = "1.1.0";
 
     public static int Main(string[] args)
     {

@@ -6,7 +6,13 @@ namespace Win11Master;
 
 public static class AppUpdater
 {
-    public sealed record ReleaseInfo(string TagName, Version ParsedVersion, string? InstallerUrl, string? InstallerName, string? HtmlUrl);
+    public sealed record ReleaseInfo(
+        string TagName,
+        Version ParsedVersion,
+        string? InstallerUrl,
+        string? InstallerName,
+        string? HtmlUrl,
+        string? ReleaseNotes);
 
     private static string LatestReleaseApi =>
         $"https://api.github.com/repos/{AppConfig.GitHubOwner}/{AppConfig.GitHubRepo}/releases/latest";
@@ -29,6 +35,8 @@ public static class AppUpdater
                         $"  New version available: {release.TagName} (current: v{AppConfig.CurrentVersion})\n"),
                     ConsoleColor.Green);
 
+                PrintReleaseNotes(release.ReleaseNotes);
+
                 if (!string.IsNullOrEmpty(release.InstallerUrl) &&
                     UiHelpers.Confirm(L.T("Скачать и установить обновление сейчас?", "Download and install the update now?")))
                 {
@@ -36,10 +44,7 @@ public static class AppUpdater
                 }
             }
         }
-        catch
-        {
-            // Тихо пропускаем при отсутствии интернета
-        }
+        catch { }
     }
 
     public static void CheckAllUpdatesMenu(bool isAdmin)
@@ -63,6 +68,8 @@ public static class AppUpdater
                     $"  New version available: {release.TagName} (current: v{AppConfig.CurrentVersion})!\n"),
                 ConsoleColor.Green);
 
+            PrintReleaseNotes(release.ReleaseNotes);
+
             if (!string.IsNullOrEmpty(release.InstallerUrl))
             {
                 if (UiHelpers.Confirm(L.T("Скачать и установить обновление прямо сейчас?", "Download and install update now?")))
@@ -79,9 +86,17 @@ public static class AppUpdater
         else
         {
             UiHelpers.WriteColored(
-                L.T($"  У вас установлена последняя версия (v{AppConfig.CurrentVersion}).\n\n",
-                    $"  You are running the latest version (v{AppConfig.CurrentVersion}).\n\n"),
+                L.T($"  У вас установлена последняя версия (v{AppConfig.CurrentVersion}).\n",
+                    $"  You are running the latest version (v{AppConfig.CurrentVersion}).\n"),
                 ConsoleColor.Green);
+            if (!string.IsNullOrWhiteSpace(release.ReleaseNotes))
+            {
+                Console.ForegroundColor = ConsoleColor.DarkGray;
+                Console.WriteLine(L.T("  Описание текущего релиза:", "  Current release notes:"));
+                Console.ResetColor();
+                PrintReleaseNotes(release.ReleaseNotes, maxLines: 8);
+            }
+            Console.WriteLine();
         }
 
         Console.WriteLine(L.T("  [2/2] Проверка обновлений антивирусных баз...", "  [2/2] Checking antivirus database updates..."));
@@ -90,12 +105,40 @@ public static class AppUpdater
         UiHelpers.Pause();
     }
 
+    private static void PrintReleaseNotes(string? notes, int maxLines = 16)
+    {
+        if (string.IsNullOrWhiteSpace(notes)) return;
+
+        Console.ForegroundColor = ConsoleColor.Cyan;
+        Console.WriteLine(L.T("\n  --- Что нового (Release Notes) ---", "\n  --- What's New (Release Notes) ---"));
+        Console.ResetColor();
+
+        string[] lines = notes.Replace("\r\n", "\n").Split('\n');
+        int shown = 0;
+        foreach (string raw in lines)
+        {
+            string line = raw.TrimEnd();
+            if (string.IsNullOrWhiteSpace(line) && shown == 0) continue;
+            Console.ForegroundColor = ConsoleColor.Gray;
+            Console.WriteLine("  " + line);
+            Console.ResetColor();
+            shown++;
+            if (shown >= maxLines)
+            {
+                if (lines.Length > maxLines)
+                    Console.WriteLine("  ...");
+                break;
+            }
+        }
+        Console.WriteLine();
+    }
+
     private static ReleaseInfo? FetchLatestRelease(int timeoutSec)
     {
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(timeoutSec) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Win11MasterTools/1.0");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd($"Win11MasterTools/{AppConfig.CurrentVersion}");
             http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
             using var resp = http.GetAsync(LatestReleaseApi).GetAwaiter().GetResult();
@@ -111,6 +154,7 @@ public static class AppUpdater
                 parsedVer = new Version(0, 0, 0);
 
             string? htmlUrl = root.TryGetProperty("html_url", out var htmlEl) ? htmlEl.GetString() : null;
+            string? body = root.TryGetProperty("body", out var bodyEl) ? bodyEl.GetString() : null;
             string? installerUrl = null;
             string? installerName = null;
 
@@ -130,7 +174,7 @@ public static class AppUpdater
                 }
             }
 
-            return new ReleaseInfo(tag, parsedVer, installerUrl, installerName, htmlUrl);
+            return new ReleaseInfo(tag, parsedVer, installerUrl, installerName, htmlUrl, body);
         }
         catch
         {
@@ -148,7 +192,7 @@ public static class AppUpdater
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Win11MasterTools/1.0");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd($"Win11MasterTools/{AppConfig.CurrentVersion}");
 
             using var resp = http.GetAsync(release.InstallerUrl, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
             resp.EnsureSuccessStatusCode();
