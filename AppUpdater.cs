@@ -98,7 +98,7 @@ public static class AppUpdater
         UiHelpers.Pause();
     }
 
-    private static void PrintReleaseNotes(string? notes, int maxLines = 16)
+    private static void PrintReleaseNotes(string? notes, int maxLines = 40)
     {
         if (string.IsNullOrWhiteSpace(notes)) return;
 
