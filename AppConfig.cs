@@ -20,10 +20,10 @@ internal partial class MasterJsonContext : JsonSerializerContext
 
 public static class AppConfig
 {
-    public const string CurrentVersion = "1.5.3";
+    public const string CurrentVersion = "1.6.0";
     public const string GitHubOwner = "Toska-0";
-    public const string GitHubRepo = "Win-11-Master-Tools";
-    public const string AppDisplayName = "Win 11 Master Tools";
+    public const string GitHubRepo = "Win-Master-Tools";
+    public const string AppDisplayName = "Win Master Tools";
 
     private static string SettingsPath => Path.Combine(AppContext.BaseDirectory, "master_settings.json");
 

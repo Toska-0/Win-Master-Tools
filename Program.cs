@@ -29,13 +29,13 @@ internal static class Program
             case "/?":
                 Console.WriteLine($"{AppConfig.AppDisplayName} v{AppConfig.CurrentVersion}");
                 Console.WriteLine("Usage / Использование:");
-                Console.WriteLine("  Win11MasterTools.exe                  Interactive menu / Интерактивное меню");
-                Console.WriteLine("  Win11MasterTools.exe --analyze        Analyze junk files / Анализ мусора");
-                Console.WriteLine("  Win11MasterTools.exe --clean          Clean junk files / Очистка мусора");
-                Console.WriteLine("  Win11MasterTools.exe --health         PC Health Check / Диагностика ПК");
-                Console.WriteLine("  Win11MasterTools.exe --sort-downloads Sort Downloads / Сортировка Загрузок");
-                Console.WriteLine("  Win11MasterTools.exe --scan <path>    Scan file or folder / Проверить файл или папку");
-                Console.WriteLine("  Win11MasterTools.exe --uninstall      Uninstall app / Удалить программу");
+                Console.WriteLine("  WinMasterTools.exe                  Interactive menu / Интерактивное меню");
+                Console.WriteLine("  WinMasterTools.exe --analyze        Analyze junk files / Анализ мусора");
+                Console.WriteLine("  WinMasterTools.exe --clean          Clean junk files / Очистка мусора");
+                Console.WriteLine("  WinMasterTools.exe --health         PC Health Check / Диагностика ПК");
+                Console.WriteLine("  WinMasterTools.exe --sort-downloads Sort Downloads / Сортировка Загрузок");
+                Console.WriteLine("  WinMasterTools.exe --scan <path>    Scan file or folder / Проверить файл или папку");
+                Console.WriteLine("  WinMasterTools.exe --uninstall      Uninstall app / Удалить программу");
                 return 0;
 
             case "--analyze":
@@ -144,6 +144,10 @@ internal static class Program
                 ("power_timer", L.T("Таймер автовыключения и спящего режима ПК", "PC Auto-Shutdown & Sleep Timer"), ConsoleColor.Yellow),
                 ("antivirus", L.T("Антивирусный сканер (онлайн-база SHA-256)", "Antivirus Scanner (Online SHA-256 DB)"), ConsoleColor.Red),
                 ("monitor", L.T("Игровой мониторинг / OSD-оверлей", "Game Monitor / OSD Overlay"), ConsoleColor.Green),
+                ("winget", L.T("Центр обновлений программ (winget Менеджер)", "App Update Center (winget Manager)"), ConsoleColor.Cyan),
+                ("uwp", L.T("Удаление встроенного софта [Только для Windows 11]", "Appx / UWP Debloater [Windows 11 Only]"), ConsoleColor.Yellow),
+                ("win11_power", L.T("Игровой и энергетический профиль [Только для Windows 11]", "Gaming & Power Profile [Windows 11 Only]"), ConsoleColor.Green),
+                ("sandbox_wsl", L.T("Песочница (Sandbox) и сжатие WSL2 [Только для Windows 11]", "Windows Sandbox & WSL2 Compact [Windows 11 Only]"), ConsoleColor.White),
                 ("updates", L.T("Проверить обновления (приложение и базы)", "Check Updates (App & Virus DB)") + updateBadge, pending is not null ? ConsoleColor.Green : ConsoleColor.Cyan),
                 ("language", L.T("Язык / Language: Русский (переключить на EN)", "Language / Язык: English (switch to RU)"), ConsoleColor.Magenta)
             };
@@ -160,7 +164,7 @@ internal static class Program
                 isAdmin,
                 displayItems,
                 ref selected,
-                extraStatus: L.T("Модулей: 9", "Modules: 9"),
+                extraStatus: L.T("Модулей: 13", "Modules: 13"),
                 infoLine: L.T("Выберите утилиту для запуска:", "Select a tool to launch:"));
 
             if (choice == -1) return;
@@ -193,6 +197,18 @@ internal static class Program
                     break;
                 case "monitor":
                     GameMonitorMenu.Run(isAdmin);
+                    break;
+                case "winget":
+                    WingetManager.Run(isAdmin);
+                    break;
+                case "uwp":
+                    UwpDebloater.Run(isAdmin);
+                    break;
+                case "win11_power":
+                    Win11GamingPower.Run(isAdmin);
+                    break;
+                case "sandbox_wsl":
+                    SandboxWslManager.Run(isAdmin);
                     break;
                 case "updates":
                     AppUpdater.CheckAllUpdatesMenu(isAdmin);

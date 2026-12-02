@@ -7,9 +7,9 @@ namespace Win11MasterTools.Setup;
 
 internal static class Program
 {
-    private const string AppName = "Win 11 Master Tools";
-    private const string ExeName = "Win11MasterTools.exe";
-    private const string Version = "1.5.3";
+    private const string AppName = "Win Master Tools";
+    private const string ExeName = "WinMasterTools.exe";
+    private const string Version = "1.6.0";
 
     public static int Main(string[] args)
     {

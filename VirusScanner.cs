@@ -148,7 +148,7 @@ public static class VirusScanner
 
     public static void InstallContextMenu(string exePath)
     {
-        string label = L.T("Проверить в Win 11 Master Tools", "Scan with Win 11 Master Tools");
+        string label = L.T("Проверить в Win Master Tools", "Scan with Win Master Tools");
         string command = $"\"{exePath}\" --scan \"%1\"";
 
         foreach (string sub in new[] { FileShellKey, DirShellKey })
