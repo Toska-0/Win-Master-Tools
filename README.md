@@ -19,7 +19,7 @@
 13. **Песочница (Windows Sandbox) и сжатие WSL2 `[Только для Windows 11]`** — управление Windows Sandbox и сжатие раздувшихся дисков `ext4.vhdx`.
 
 ### Установка
-Скачайте `WinMasterTools_Setup_v1.6.2.exe` со страницы [Releases](https://github.com/Toska-0/Win-Master-Tools/releases) и запустите его.
+Скачайте `WinMasterTools_Setup_v1.6.5.exe` со страницы [Releases](https://github.com/Toska-0/Win-Master-Tools/releases) и запустите его.
 
 ### Сборка из исходников
 Требуется **.NET 8 SDK**:

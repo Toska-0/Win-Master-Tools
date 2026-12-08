@@ -9,7 +9,7 @@ internal static class Program
 {
     private const string AppName = "Win Master Tools";
     private const string ExeName = "WinMasterTools.exe";
-    private const string Version = "1.6.2";
+    private const string Version = "1.6.5";
 
     public static int Main(string[] args)
     {

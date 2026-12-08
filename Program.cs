@@ -1,9 +1,32 @@
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows.Forms;
 
 namespace Win11Master;
 
 internal static class Program
 {
+    private const int SW_HIDE = 0;
+    private const int SW_SHOW = 5;
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetConsoleWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    public static void SetConsoleVisible(bool visible)
+    {
+        try
+        {
+            IntPtr hwnd = GetConsoleWindow();
+            if (hwnd != IntPtr.Zero)
+                ShowWindow(hwnd, visible ? SW_SHOW : SW_HIDE);
+        }
+        catch { }
+    }
+
+    [STAThread]
     public static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
@@ -15,8 +38,39 @@ internal static class Program
         if (args.Length > 0)
             return HandleCliArgs(args);
 
-        RunMasterMenu();
-        return 0;
+        bool isAdmin = UiHelpers.IsAdministrator();
+        AppUpdater.StartBackgroundUpdateCheck();
+
+        while (true)
+        {
+            if (AppConfig.Current.UiDesign == UiDesignMode.Desktop && !Console.IsInputRedirected)
+            {
+                SetConsoleVisible(false);
+                bool switchToConsole = false;
+                try
+                {
+                    Application.EnableVisualStyles();
+                    Application.SetCompatibleTextRenderingDefault(false);
+                    using var form = new DesktopForm(isAdmin);
+                    Application.Run(form);
+                    switchToConsole = form.SwitchToConsoleRequested;
+                }
+                finally
+                {
+                    SetConsoleVisible(true);
+                }
+
+                if (switchToConsole) continue;
+                GameMonitorMenu.StopOverlay();
+                return 0;
+            }
+            else
+            {
+                bool switchToDesktop = RunMasterMenu(isAdmin);
+                if (switchToDesktop) continue;
+                return 0;
+            }
+        }
     }
 
     private static int HandleCliArgs(string[] args)
@@ -119,15 +173,14 @@ internal static class Program
         }
     }
 
-    private static void RunMasterMenu()
+    private static bool RunMasterMenu(bool isAdmin)
     {
-        bool isAdmin = UiHelpers.IsAdministrator();
-        AppUpdater.StartBackgroundUpdateCheck();
-
         int selected = 0;
 
         while (true)
         {
+            if (AppConfig.Current.UiDesign == UiDesignMode.Desktop && !Console.IsInputRedirected)
+                return true;
             var pending = AppUpdater.PendingUpdate;
             string updateBadge = pending is not null
                 ? L.T($" [Доступна {pending.TagName}!]", $" [{pending.TagName} available!]")
@@ -167,7 +220,11 @@ internal static class Program
                 extraStatus: L.T("Модулей: 13", "Modules: 13"),
                 infoLine: L.T("Выберите утилиту для запуска:", "Select a tool to launch:"));
 
-            if (choice == -1) return;
+            if (choice == -1)
+            {
+                GameMonitorMenu.StopOverlay();
+                return false;
+            }
 
             switch (items[choice].Id)
             {
@@ -221,7 +278,7 @@ internal static class Program
                     break;
                 case "exit":
                     GameMonitorMenu.StopOverlay();
-                    return;
+                    return false;
             }
         }
     }

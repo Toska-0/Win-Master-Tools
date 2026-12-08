@@ -444,8 +444,16 @@ public static class VirusScanner
                 return false;
             }
 
-            if (File.Exists(DbPath)) File.Delete(DbPath);
-            File.Move(tempCombined, DbPath);
+            string backupPath = DbPath + ".bak";
+            if (File.Exists(DbPath))
+            {
+                File.Replace(tempCombined, DbPath, backupPath);
+                try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { }
+            }
+            else
+            {
+                File.Move(tempCombined, DbPath);
+            }
 
             foreach (var kv in newTags)
                 AppConfig.Current.VirusFeedEtags[kv.Key] = kv.Value;

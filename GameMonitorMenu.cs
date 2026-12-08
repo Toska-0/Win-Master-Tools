@@ -89,7 +89,17 @@ public static class GameMonitorMenu
         }
     }
 
+    public static void StartOverlaySilent()
+    {
+        StartOverlayInternal(showConsoleNotice: false);
+    }
+
     private static void StartOverlayBackground()
+    {
+        StartOverlayInternal(showConsoleNotice: true);
+    }
+
+    private static void StartOverlayInternal(bool showConsoleNotice)
     {
         lock (_overlayLock)
         {
@@ -126,10 +136,13 @@ public static class GameMonitorMenu
             ready.Wait(3000);
         }
 
-        UiHelpers.WriteColored(L.T(
-            "\n  OSD-оверлей запущен в фоне! Можете выходить в главное меню или запускать игру.\n  Горячие клавиши: [F10] Скрыть/Показать | [F11] Сброс FPS | [F12] Закрыть\n",
-            "\n  OSD Overlay started in background! You can return to the main menu or launch a game.\n  Hotkeys: [F10] Toggle | [F11] Reset FPS | [F12] Close\n"), ConsoleColor.Green);
-        UiHelpers.Pause();
+        if (showConsoleNotice)
+        {
+            UiHelpers.WriteColored(L.T(
+                "\n  OSD-оверлей запущен в фоне! Можете выходить в главное меню или запускать игру.\n  Горячие клавиши: [F10] Скрыть/Показать | [F11] Сброс FPS | [F12] Закрыть\n",
+                "\n  OSD Overlay started in background! You can return to the main menu or launch a game.\n  Hotkeys: [F10] Toggle | [F11] Reset FPS | [F12] Close\n"), ConsoleColor.Green);
+            UiHelpers.Pause();
+        }
     }
 
     private static void RunConsoleTelemetry(bool isAdmin)

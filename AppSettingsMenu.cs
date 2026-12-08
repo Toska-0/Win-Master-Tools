@@ -25,9 +25,13 @@ public static class AppSettingsMenu
                 : L.T("Цифры (1, 2, 3...)", "Numbers (1, 2, 3...)");
 
             string langName = L.IsEnglish ? "English" : "Русский";
+            string designName = cfg.UiDesign == UiDesignMode.Desktop
+                ? L.T("Графический (как Revo Uninstaller)", "Desktop GUI (Revo-style)")
+                : L.T("Консольный (CMD)", "Console (CMD)");
 
             var items = new List<(string Label, ConsoleColor Color)>
             {
+                (L.T($"Дизайн приложения: {designName}", $"App Design: {designName}"), ConsoleColor.Green),
                 (L.T($"Тема оформления: {themeName}", $"App Theme: {themeName}"), UiHelpers.AccentColor),
                 (L.T($"Режим навигации в меню: {navName}", $"Menu Navigation Mode: {navName}"), ConsoleColor.White),
                 (L.T($"Язык интерфейса: {langName}", $"Interface Language: {langName}"), ConsoleColor.White),
@@ -39,7 +43,7 @@ public static class AppSettingsMenu
 
             int choice = UiHelpers.ShowArrowMenu(
                 L.T("НАСТРОЙКИ ПРИЛОЖЕНИЯ", "APP SETTINGS"),
-                L.T("Тема, навигация и поведение", "Theme, Navigation & Behavior"),
+                L.T("Дизайн, тема и навигация", "Design, Theme & Navigation"),
                 isAdmin,
                 items,
                 ref sel);
@@ -49,28 +53,36 @@ public static class AppSettingsMenu
             switch (choice)
             {
                 case 0:
+                    cfg.UiDesign = cfg.UiDesign == UiDesignMode.Console
+                        ? UiDesignMode.Desktop
+                        : UiDesignMode.Console;
+                    AppConfig.Save();
+                    if (cfg.UiDesign == UiDesignMode.Desktop)
+                        return; // Сразу переключаемся в графический режим
+                    break;
+                case 1:
                     int count = Enum.GetValues<AppTheme>().Length;
                     cfg.Theme = (AppTheme)(((int)cfg.Theme + 1) % count);
                     AppConfig.Save();
                     break;
-                case 1:
+                case 2:
                     cfg.Navigation = cfg.Navigation == NavigationMode.Arrows
                         ? NavigationMode.Numbers
                         : NavigationMode.Arrows;
                     AppConfig.Save();
                     break;
-                case 2:
+                case 3:
                     L.Toggle();
                     break;
-                case 3:
+                case 4:
                     cfg.ShowKeyHints = !cfg.ShowKeyHints;
                     AppConfig.Save();
                     break;
-                case 4:
+                case 5:
                     cfg.AutoCheckAppUpdates = !cfg.AutoCheckAppUpdates;
                     AppConfig.Save();
                     break;
-                case 5:
+                case 6:
                     cfg.Theme = AppTheme.Cyan;
                     cfg.Navigation = NavigationMode.Arrows;
                     cfg.ShowKeyHints = true;

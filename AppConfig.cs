@@ -20,9 +20,16 @@ public enum NavigationMode
     Numbers
 }
 
+public enum UiDesignMode
+{
+    Console,
+    Desktop
+}
+
 public sealed class MasterSettings
 {
     public string Language { get; set; } = "ru";
+    public UiDesignMode UiDesign { get; set; } = UiDesignMode.Console;
     public AppTheme Theme { get; set; } = AppTheme.Cyan;
     public NavigationMode Navigation { get; set; } = NavigationMode.Arrows;
     public bool ShowKeyHints { get; set; } = true;
@@ -39,7 +46,7 @@ internal partial class MasterJsonContext : JsonSerializerContext
 
 public static class AppConfig
 {
-    public const string CurrentVersion = "1.6.2";
+    public const string CurrentVersion = "1.6.5";
     public const string GitHubOwner = "Toska-0";
     public const string GitHubRepo = "Win-Master-Tools";
     public const string AppDisplayName = "Win Master Tools";
