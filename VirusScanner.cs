@@ -1,9 +1,25 @@
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Win32;
 
 namespace Win11Master;
+
+public sealed record QuarantineEntry(
+    string Id,
+    string OriginalPath,
+    string QuarantineFileName,
+    string Sha256,
+    long SizeBytes,
+    DateTime QuarantinedUtc);
+
+[JsonSourceGenerationOptions(WriteIndented = true)]
+[JsonSerializable(typeof(List<QuarantineEntry>))]
+internal partial class QuarantineJsonContext : JsonSerializerContext
+{
+}
 
 public static class VirusScanner
 {
@@ -17,6 +33,7 @@ public static class VirusScanner
 
     private static string DbPath => Path.Combine(AppContext.BaseDirectory, "virus_db_sha256.txt");
     private static string QuarantineDir => Path.Combine(AppContext.BaseDirectory, "quarantine");
+    private static string QuarantineIndexPath => Path.Combine(QuarantineDir, "quarantine_index.json");
 
     private sealed record ThreatMatch(string FilePath, string Sha256, long SizeBytes);
 
@@ -36,6 +53,7 @@ public static class VirusScanner
                 (L.T("Быстрая проверка (Temp, Загрузки, Рабочий стол, Автозагрузка)", "Quick Scan (Temp, Downloads, Desktop, Startup)"), ConsoleColor.Cyan),
                 (L.T("Полная проверка (весь системный диск C:\\)", "Full Scan (System drive C:\\)"), ConsoleColor.Yellow),
                 (L.T("Выборочная проверка (указать папку)", "Custom Scan (Choose folder)"), ConsoleColor.White),
+                (L.T("Карантин (просмотр, восстановление, удаление)", "Quarantine (View, Restore, Delete)"), ConsoleColor.Magenta),
                 (L.T("Проверить и обновить базы вирусов", "Check & Update Virus Databases"), ConsoleColor.Green),
                 (L.T(
                     $"Контекстное меню Windows (ПКМ на файл/папку): {(ctxEnabled ? "ВКЛ" : "ВЫКЛ")}",
@@ -45,7 +63,7 @@ public static class VirusScanner
 
             int choice = UiHelpers.ShowArrowMenu(
                 L.T("АНТИВИРУСНЫЙ СКАНЕР", "ANTIVIRUS SCANNER"),
-                L.T("Проверка по базе SHA-256", "SHA-256 Signature Scanner"),
+                L.T("Сигнатурная проверка SHA-256 (до 250 МБ, без архивов)", "SHA-256 Signature Scanner (up to 250 MB, no archives)"),
                 isAdmin,
                 items,
                 ref selected,
@@ -72,10 +90,13 @@ public static class VirusScanner
                         RunScan([folder], L.T($"Выборочная: {folder}", $"Custom: {folder}"), signatures, isAdmin);
                     break;
                 case 3:
+                    ManageQuarantineMenu(isAdmin);
+                    break;
+                case 4:
                     CheckAndUpdateDatabases(isAdmin, pauseAfter: true);
                     signatures = LoadDatabaseFromDisk();
                     break;
-                case 4:
+                case 5:
                     ToggleContextMenu();
                     break;
             }
@@ -414,9 +435,12 @@ public static class VirusScanner
                 }
             }
 
-            if (successCount == 0)
+            if (successCount < MalwareFeeds.Length)
             {
                 if (File.Exists(tempCombined)) File.Delete(tempCombined);
+                Console.WriteLine(L.T(
+                    $"  Скачано только {successCount} из {MalwareFeeds.Length} частей. Существующая база сохранена без изменений.",
+                    $"  Downloaded only {successCount} of {MalwareFeeds.Length} feeds. Existing database kept intact."));
                 return false;
             }
 
@@ -715,20 +739,129 @@ public static class VirusScanner
     private static void MoveToQuarantine(List<ThreatMatch> threats)
     {
         Directory.CreateDirectory(QuarantineDir);
+        var index = LoadQuarantineIndex();
         int moved = 0;
+
         foreach (var t in threats)
         {
             try
             {
                 if (!File.Exists(t.FilePath)) continue;
-                string dest = Path.Combine(QuarantineDir, $"{Path.GetFileName(t.FilePath)}_{Guid.NewGuid():N}.quarantine");
+                string id = Guid.NewGuid().ToString("N");
+                string qName = $"{Path.GetFileName(t.FilePath)}_{id}.quarantine";
+                string dest = Path.Combine(QuarantineDir, qName);
                 File.Move(t.FilePath, dest);
+                index.Add(new QuarantineEntry(id, t.FilePath, qName, t.Sha256, t.SizeBytes, DateTime.UtcNow));
                 moved++;
             }
             catch { }
         }
+
+        SaveQuarantineIndex(index);
         UiHelpers.WriteColored(L.T($"\n  Помещено в карантин ({QuarantineDir}): {moved} из {threats.Count}.\n", $"\n  Quarantined ({QuarantineDir}): {moved} of {threats.Count}.\n"), ConsoleColor.Green);
         UiHelpers.Pause();
+    }
+
+    private static List<QuarantineEntry> LoadQuarantineIndex()
+    {
+        if (!File.Exists(QuarantineIndexPath)) return new();
+        try
+        {
+            string json = File.ReadAllText(QuarantineIndexPath, Encoding.UTF8);
+            return JsonSerializer.Deserialize(json, QuarantineJsonContext.Default.ListQuarantineEntry) ?? new();
+        }
+        catch { return new(); }
+    }
+
+    private static void SaveQuarantineIndex(List<QuarantineEntry> list)
+    {
+        try
+        {
+            Directory.CreateDirectory(QuarantineDir);
+            string json = JsonSerializer.Serialize(list, QuarantineJsonContext.Default.ListQuarantineEntry);
+            File.WriteAllText(QuarantineIndexPath, json, Encoding.UTF8);
+        }
+        catch { }
+    }
+
+    private static void ManageQuarantineMenu(bool isAdmin)
+    {
+        int sel = 0;
+        while (true)
+        {
+            var index = LoadQuarantineIndex();
+            // Очищаем записи, файлов которых уже нет на диске
+            index.RemoveAll(e => !File.Exists(Path.Combine(QuarantineDir, e.QuarantineFileName)));
+            SaveQuarantineIndex(index);
+
+            if (index.Count == 0)
+            {
+                UiHelpers.DrawHeader(L.T("КАРАНТИН", "QUARANTINE"), L.T("Пусто", "Empty"), isAdmin);
+                Console.WriteLine(L.T("  В карантине нет файлов.", "  Quarantine is empty."));
+                UiHelpers.Pause();
+                return;
+            }
+
+            var menu = index.Select(e =>
+                ($"{Path.GetFileName(e.OriginalPath)} ({UiHelpers.FormatBytes(e.SizeBytes)}) — {e.OriginalPath}", ConsoleColor.Yellow)).ToList();
+            menu.Add((L.T("Назад", "Back"), ConsoleColor.DarkGray));
+
+            int choice = UiHelpers.ShowArrowMenu(
+                L.T("КАРАНТИН АНТИВИРУСА", "ANTIVIRUS QUARANTINE"),
+                L.T($"Файлов в карантине: {index.Count}", $"Quarantined files: {index.Count}"),
+                isAdmin,
+                menu,
+                ref sel);
+
+            if (choice == -1 || choice == menu.Count - 1) return;
+
+            var entry = index[choice];
+            var actions = new List<(string Label, ConsoleColor Color)>
+            {
+                (L.T("Восстановить в исходную папку", "Restore to original path"), ConsoleColor.Green),
+                (L.T("Удалить навсегда", "Delete permanently"), ConsoleColor.Red),
+                (L.T("Назад", "Back"), ConsoleColor.DarkGray)
+            };
+
+            int actSel = 0;
+            int act = UiHelpers.ShowArrowMenu(
+                L.T("КАРАНТИН", "QUARANTINE"),
+                entry.OriginalPath,
+                isAdmin,
+                actions,
+                ref actSel);
+
+            string qPath = Path.Combine(QuarantineDir, entry.QuarantineFileName);
+            if (act == 0)
+            {
+                try
+                {
+                    string? origDir = Path.GetDirectoryName(entry.OriginalPath);
+                    if (!string.IsNullOrEmpty(origDir)) Directory.CreateDirectory(origDir);
+                    if (File.Exists(entry.OriginalPath))
+                    {
+                        UiHelpers.WriteColored(L.T("\n  Файл по исходному пути уже существует.\n", "\n  A file already exists at the original path.\n"), ConsoleColor.Yellow);
+                        UiHelpers.Pause();
+                        continue;
+                    }
+                    File.Move(qPath, entry.OriginalPath);
+                    index.RemoveAt(choice);
+                    SaveQuarantineIndex(index);
+                    UiHelpers.WriteColored(L.T($"\n  Восстановлено: {entry.OriginalPath}\n", $"\n  Restored: {entry.OriginalPath}\n"), ConsoleColor.Green);
+                }
+                catch (Exception ex)
+                {
+                    UiHelpers.WriteColored($"\n  {ex.Message}\n", ConsoleColor.Red);
+                }
+                UiHelpers.Pause();
+            }
+            else if (act == 1 && UiHelpers.Confirm(L.T("Удалить файл из карантина навсегда?", "Delete file from quarantine permanently?")))
+            {
+                try { if (File.Exists(qPath)) File.Delete(qPath); } catch { }
+                index.RemoveAt(choice);
+                SaveQuarantineIndex(index);
+            }
+        }
     }
 
     private static void SaveScanReport(List<ThreatMatch> threats)
@@ -752,9 +885,21 @@ public static class VirusScanner
         UiHelpers.Pause();
     }
 
+    private static bool IsSelfExcludedPath(string path)
+    {
+        string appDir = AppContext.BaseDirectory.TrimEnd('\\');
+        if (path.StartsWith(appDir, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        string name = Path.GetFileName(path);
+        return name.Equals("WinMasterTools.sys", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("Win11MasterTools.sys", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static void CollectFiles(string dir, List<string> result, ref bool cancelled)
     {
         if (cancelled) return;
+        if (IsSelfExcludedPath(dir)) return;
 
         if (!Console.IsInputRedirected && Console.KeyAvailable)
         {
@@ -770,6 +915,7 @@ public static class VirusScanner
         {
             foreach (string f in Directory.EnumerateFiles(dir))
             {
+                if (IsSelfExcludedPath(f)) continue;
                 result.Add(f);
                 if (result.Count % 500 == 0 && !Console.IsOutputRedirected)
                     Console.Write($"\r  {L.T("Найдено файлов", "Files found")}: {result.Count}   ");

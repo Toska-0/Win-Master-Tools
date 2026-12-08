@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Win11Master;
@@ -11,6 +12,7 @@ public static class AppUpdater
         Version ParsedVersion,
         string? InstallerUrl,
         string? InstallerName,
+        string? ChecksumsUrl,
         string? HtmlUrl,
         string? ReleaseNotes);
 
@@ -151,6 +153,7 @@ public static class AppUpdater
             string? body = root.TryGetProperty("body", out var bodyEl) ? bodyEl.GetString() : null;
             string? installerUrl = null;
             string? installerName = null;
+            string? checksumsUrl = null;
 
             if (root.TryGetProperty("assets", out var assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
             {
@@ -158,17 +161,20 @@ public static class AppUpdater
                 {
                     string name = asset.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? "" : "";
                     string dl = asset.TryGetProperty("browser_download_url", out var uEl) ? uEl.GetString() ?? "" : "";
-                    if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                    if (name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
+                    {
+                        checksumsUrl = dl;
+                    }
+                    else if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
                         (name.Contains("Setup", StringComparison.OrdinalIgnoreCase) || installerUrl is null))
                     {
                         installerUrl = dl;
                         installerName = name;
-                        if (name.Contains("Setup", StringComparison.OrdinalIgnoreCase)) break;
                     }
                 }
             }
 
-            return new ReleaseInfo(tag, parsedVer, installerUrl, installerName, htmlUrl, body);
+            return new ReleaseInfo(tag, parsedVer, installerUrl, installerName, checksumsUrl, htmlUrl, body);
         }
         catch
         {
@@ -224,6 +230,47 @@ public static class AppUpdater
                 }
             }
 
+            // Проверяем SHA-256 контрольную сумму скачанного установщика
+            string actualSha256;
+            using (var fsRead = File.OpenRead(tempSetup))
+                actualSha256 = Convert.ToHexString(SHA256.HashData(fsRead));
+
+            if (!string.IsNullOrEmpty(release.ChecksumsUrl))
+            {
+                string? expectedSha = FetchExpectedSha256(http, release.ChecksumsUrl, release.InstallerName ?? "");
+                if (string.IsNullOrEmpty(expectedSha))
+                {
+                    UiHelpers.WriteColored(L.T("\n\n  Не найден SHA-256 хэш для установщика в SHA256SUMS.txt!\n", "\n\n  SHA-256 entry not found in SHA256SUMS.txt!\n"), ConsoleColor.Yellow);
+                    if (!UiHelpers.Confirm(L.T("Всё равно запустить установщик?", "Launch installer anyway?")))
+                    {
+                        try { File.Delete(tempSetup); } catch { }
+                        return;
+                    }
+                }
+                else if (!string.Equals(actualSha256, expectedSha, StringComparison.OrdinalIgnoreCase))
+                {
+                    try { File.Delete(tempSetup); } catch { }
+                    UiHelpers.WriteColored(L.T(
+                        $"\n\n  ОШИБКА: Контрольная сумма SHA-256 не совпадает!\n  Ожидалось: {expectedSha}\n  Получено:  {actualSha256}\n  Файл удалён из соображений безопасности.\n",
+                        $"\n\n  ERROR: SHA-256 checksum mismatch!\n  Expected: {expectedSha}\n  Actual:   {actualSha256}\n  File deleted for security.\n"), ConsoleColor.Red);
+                    UiHelpers.Pause();
+                    return;
+                }
+                else
+                {
+                    UiHelpers.WriteColored(L.T($"\n  [OK] SHA-256 проверен: {actualSha256}", $"\n  [OK] SHA-256 verified: {actualSha256}"), ConsoleColor.Green);
+                }
+            }
+            else
+            {
+                UiHelpers.WriteColored(L.T($"\n  Файл SHA256SUMS.txt отсутствует в релизе. SHA-256 файла: {actualSha256}", $"\n  SHA256SUMS.txt not in release. File SHA-256: {actualSha256}"), ConsoleColor.Yellow);
+                if (!UiHelpers.Confirm(L.T("Запустить скачанный файл без проверки контрольной суммы?", "Launch downloaded file without checksum verification?")))
+                {
+                    try { File.Delete(tempSetup); } catch { }
+                    return;
+                }
+            }
+
             UiHelpers.WriteColored(L.T("\n\n  Запуск установщика обновления...\n", "\n\n  Launching update installer...\n"), ConsoleColor.Green);
 
             string installDir = AppContext.BaseDirectory.TrimEnd('\\');
@@ -238,5 +285,26 @@ public static class AppUpdater
             UiHelpers.WriteColored(L.T($"\n  Ошибка обновления: {ex.Message}\n", $"\n  Update failed: {ex.Message}\n"), ConsoleColor.Red);
             UiHelpers.Pause();
         }
+    }
+
+    private static string? FetchExpectedSha256(HttpClient http, string checksumsUrl, string targetFileName)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            string content = http.GetStringAsync(checksumsUrl, cts.Token).GetAwaiter().GetResult();
+            foreach (string rawLine in content.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = rawLine.Trim();
+                string[] parts = line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length >= 2 && parts[0].Length == 64 &&
+                    parts[^1].TrimStart('*').Equals(targetFileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return parts[0];
+                }
+            }
+        }
+        catch { }
+        return null;
     }
 }

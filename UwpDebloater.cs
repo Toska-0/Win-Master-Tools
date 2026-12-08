@@ -99,7 +99,15 @@ public static class UwpDebloater
             if (key == ConsoleKey.UpArrow) cursor = (cursor - 1 + apps.Count) % apps.Count;
             else if (key == ConsoleKey.DownArrow) cursor = (cursor + 1) % apps.Count;
             else if (key == ConsoleKey.Spacebar) apps[cursor].Selected = !apps[cursor].Selected;
-            else if (key == ConsoleKey.A) { foreach (var a in apps) a.Selected = true; }
+            else if (key == ConsoleKey.A)
+            {
+                if (UiHelpers.Confirm(L.T(
+                    "Отметить ВСЕ найденные UWP-приложения (кроме критичных системных)?",
+                    "Mark ALL found UWP apps (except protected system packages)?")))
+                {
+                    foreach (var a in apps) a.Selected = true;
+                }
+            }
             else if (key == ConsoleKey.N) { foreach (var a in apps) a.Selected = false; }
             else if (key == ConsoleKey.Escape) return;
             else if (key == ConsoleKey.Enter)
@@ -107,9 +115,15 @@ public static class UwpDebloater
                 var toRemove = apps.Where(a => a.Selected).ToList();
                 if (toRemove.Count == 0) continue;
 
+                Console.WriteLine(L.T("\n  Будут удалены:", "\n  Will be removed:"));
+                foreach (var a in toRemove.Take(12))
+                    Console.WriteLine($"    • {a.Name}");
+                if (toRemove.Count > 12)
+                    Console.WriteLine(L.T($"    ... и ещё {toRemove.Count - 12}", $"    ... and {toRemove.Count - 12} more"));
+
                 if (!UiHelpers.Confirm(L.T(
-                    $"Удалить выбранные приложения ({toRemove.Count} шт.)?",
-                    $"Remove selected apps ({toRemove.Count})?")))
+                    $"Удалить выбранные приложения ({toRemove.Count} шт.)? Список сохранится в uwp_removed_log.txt",
+                    $"Remove selected apps ({toRemove.Count})? List will be saved to uwp_removed_log.txt")))
                     continue;
 
                 RemoveSelectedApps(toRemove);
@@ -160,6 +174,8 @@ public static class UwpDebloater
     private static void RemoveSelectedApps(List<AppxEntry> list)
     {
         Console.WriteLine();
+        var logLines = new List<string> { $"=== UWP Removed {DateTime.Now:yyyy-MM-dd HH:mm:ss} ===" };
+
         foreach (var app in list)
         {
             Console.Write($"  • {app.Name} ... ");
@@ -176,7 +192,10 @@ public static class UwpDebloater
                 string err = proc?.StandardError.ReadToEnd() ?? "";
                 proc?.WaitForExit(15000);
                 if (proc?.ExitCode == 0)
+                {
                     UiHelpers.WriteColored(L.T("Удалено\n", "Removed\n"), ConsoleColor.Green);
+                    logLines.Add($"{app.Name} | {app.FullName}");
+                }
                 else
                 {
                     string shortErr = err.Split('\n').FirstOrDefault(l => !string.IsNullOrWhiteSpace(l))?.Trim() ?? "";
@@ -188,6 +207,17 @@ public static class UwpDebloater
                 UiHelpers.WriteColored(L.T("Ошибка\n", "Error\n"), ConsoleColor.Red);
             }
         }
+
+        try
+        {
+            if (logLines.Count > 1)
+            {
+                string logPath = Path.Combine(AppContext.BaseDirectory, "uwp_removed_log.txt");
+                File.AppendAllLines(logPath, logLines, Encoding.UTF8);
+            }
+        }
+        catch { }
+
         UiHelpers.Pause();
     }
 }

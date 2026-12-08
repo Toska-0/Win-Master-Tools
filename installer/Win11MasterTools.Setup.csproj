@@ -5,9 +5,9 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>WinMasterTools_Setup_v1.6.1</AssemblyName>
-    <Version>1.6.1</Version>
-    <Description>Установщик Win Master Tools v1.6.1</Description>
+    <AssemblyName>WinMasterTools_Setup_v1.6.2</AssemblyName>
+    <Version>1.6.2</Version>
+    <Description>Установщик Win Master Tools v1.6.2</Description>
   </PropertyGroup>
 
   <ItemGroup>

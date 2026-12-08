@@ -9,7 +9,7 @@ internal static class Program
 {
     private const string AppName = "Win Master Tools";
     private const string ExeName = "WinMasterTools.exe";
-    private const string Version = "1.6.1";
+    private const string Version = "1.6.2";
 
     public static int Main(string[] args)
     {
@@ -56,13 +56,16 @@ internal static class Program
 
             ExtractEmbeddedExe(destExe);
 
-            // Удаляем старый exe при обновлении с Win11MasterTools -> WinMasterTools
-            try
+            // Удаляем старый exe и устаревший WinRing0.sys при обновлении
+            foreach (string legacyFile in new[] { "Win11MasterTools.exe", "Win11MasterTools.sys", "WinMasterTools.sys" })
             {
-                string legacyExe = Path.Combine(installDir, "Win11MasterTools.exe");
-                if (File.Exists(legacyExe)) File.Delete(legacyExe);
+                try
+                {
+                    string p = Path.Combine(installDir, legacyFile);
+                    if (File.Exists(p)) File.Delete(p);
+                }
+                catch { }
             }
-            catch { }
 
             CreateShortcuts(destExe, installDir);
             RegisterInWindowsApps(destExe, installDir);

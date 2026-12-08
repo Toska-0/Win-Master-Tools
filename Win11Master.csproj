@@ -9,14 +9,14 @@
     <AssemblyName>WinMasterTools</AssemblyName>
     <RootNamespace>Win11Master</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.6.1</Version>
+    <Version>1.6.2</Version>
     <Authors>Toska-0</Authors>
     <Description>Win Master Tools — набор консольных утилит для Windows 10/11</Description>
     <DefaultItemExcludes>$(DefaultItemExcludes);installer\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.3" />
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.16" />
   </ItemGroup>
 
